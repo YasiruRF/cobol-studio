@@ -1,0 +1,48 @@
+# Installed by `make setup` (pre-commit + pre-push). Same checks run again in CI.
+default_install_hook_types: [pre-commit, pre-push]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: [--branch, main]
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=800]
+        exclude: (package-lock\.json|uv\.lock)$
+      - id: detect-private-key
+      - id: check-json
+        exclude: tsconfig\.json$
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+        exclude: \.(cbl|cpy)$
+      - id: trailing-whitespace
+        exclude: \.(cbl|cpy|md)$
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+  - repo: local
+    hooks:
+      - id: contracts-in-sync
+        name: contracts in sync (run `make contracts` if this fails)
+        entry: bash -c 'cd backend && uv run -q python scripts/export_contracts.py >/dev/null && git diff --exit-code -- ../contracts/schema'
+        language: system
+        files: ^backend/cobolstudio/contracts/
+        pass_filenames: false
+      - id: backend-tests
+        name: backend tests (pre-push)
+        entry: bash -c 'cd backend && uv run -q pytest -q'
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+        files: ^backend/

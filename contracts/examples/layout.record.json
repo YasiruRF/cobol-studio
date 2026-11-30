@@ -1,0 +1,64 @@
+{
+  "layout_version": "0.1.0",
+  "name": "LOAN-REC",
+  "length": 14,
+  "fields": [
+    {
+      "path": "LOAN-REC",
+      "name": "LOAN-REC",
+      "level": 1,
+      "offset": 0,
+      "length": 14,
+      "usage": "DISPLAY",
+      "is_group": true
+    },
+    {
+      "path": "LOAN-REC.BALANCE",
+      "name": "BALANCE",
+      "level": 5,
+      "offset": 0,
+      "length": 5,
+      "usage": "COMP-3",
+      "pic": {
+        "raw": "S9(7)V99",
+        "category": "NUMERIC",
+        "digits": 9,
+        "scale": 2,
+        "signed": true
+      },
+      "is_group": false
+    },
+    {
+      "path": "LOAN-REC.RATE",
+      "name": "RATE",
+      "level": 5,
+      "offset": 5,
+      "length": 4,
+      "usage": "DISPLAY",
+      "pic": {
+        "raw": "9V999",
+        "category": "NUMERIC",
+        "digits": 4,
+        "scale": 3,
+        "signed": false
+      },
+      "is_group": false
+    },
+    {
+      "path": "LOAN-REC.INTEREST",
+      "name": "INTEREST",
+      "level": 5,
+      "offset": 9,
+      "length": 5,
+      "usage": "COMP-3",
+      "pic": {
+        "raw": "S9(7)V99",
+        "category": "NUMERIC",
+        "digits": 9,
+        "scale": 2,
+        "signed": true
+      },
+      "is_group": false
+    }
+  ]
+}

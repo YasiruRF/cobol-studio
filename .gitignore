@@ -1,0 +1,42 @@
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*.json
+service-account*.json
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# node / next
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# runtime artefacts
+runs/
+*.so
+*.o
+/samples/**/bin/
+.cobolstudio/
+
+# editors / os
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# local agent state (shared agent config IS committed: .claude/settings.json, .claude/hooks/)
+.claude/settings.local.json
+.claude/*.local.*
+CLAUDE.local.md

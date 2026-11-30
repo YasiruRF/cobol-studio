@@ -1,0 +1,81 @@
+{
+  "trace_version": "0.1.0",
+  "program_id": "LOANCALC",
+  "executor": "interpreter",
+  "granularity": "instruction",
+  "initial_storage_hex": "000100000c30303135000000000c",
+  "events": [
+    {
+      "step": 0,
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 14,
+        "col": 1
+      },
+      "para": "MAIN-PARA",
+      "block": "MAIN-PARA.b0",
+      "instr_index": 0,
+      "op": "PERFORM_CALL",
+      "size_error": false,
+      "changes": [],
+      "call_depth": 0
+    },
+    {
+      "step": 1,
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 18,
+        "col": 1
+      },
+      "para": "CALC-INTEREST",
+      "block": "CALC-INTEREST.b0",
+      "instr_index": 0,
+      "op": "COMPUTE",
+      "size_error": false,
+      "changes": [
+        {
+          "field": "f3",
+          "name": "WS-INTEREST",
+          "before_hex": "000000000c",
+          "after_hex": "000001500c",
+          "before_value": "0.00",
+          "after_value": "15.00"
+        }
+      ],
+      "call_depth": 1
+    },
+    {
+      "step": 2,
+      "para": "CALC-INTEREST",
+      "block": "CALC-INTEREST.b0",
+      "instr_index": -1,
+      "op": "BRANCH",
+      "branch_taken": false,
+      "size_error": false,
+      "changes": [],
+      "call_depth": 1
+    },
+    {
+      "step": 3,
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 15,
+        "col": 1
+      },
+      "para": "MAIN-PARA",
+      "block": "MAIN-PARA.b0",
+      "instr_index": 1,
+      "op": "DISPLAY",
+      "size_error": false,
+      "changes": [],
+      "stdout": "INTEREST: +0000015.00\n",
+      "call_depth": 0
+    }
+  ],
+  "outcome": {
+    "status": "completed",
+    "exit_code": 0,
+    "stdout": "INTEREST: +0000015.00\n",
+    "steps": 5
+  }
+}

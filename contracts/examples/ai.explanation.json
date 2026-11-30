@@ -1,0 +1,41 @@
+{
+  "target_kind": "discrepancy",
+  "target_id": "d-0001",
+  "summary": "The Python port rounds differently from COBOL ROUNDED.",
+  "claims": [
+    {
+      "text": "Line 18 computes WS-INTEREST with ROUNDED.",
+      "kind": "fact",
+      "citations": [
+        {
+          "kind": "source",
+          "src": {
+            "file": "LOANCALC.cbl",
+            "line": 18,
+            "col": 1
+          }
+        }
+      ],
+      "verified": true
+    },
+    {
+      "text": "This is likely a monthly interest accrual rule.",
+      "kind": "interpretation",
+      "citations": [
+        {
+          "kind": "source",
+          "src": {
+            "file": "LOANCALC.cbl",
+            "line": 17,
+            "col": 1
+          }
+        }
+      ],
+      "verified": true
+    }
+  ],
+  "agent": "failure_analyst",
+  "model": "gemini",
+  "generated_at": "2026-12-01T10:01:00Z",
+  "suggested_fix": "Use decimal.Decimal with ROUND_HALF_UP and quantize(Decimal('0.01'))."
+}

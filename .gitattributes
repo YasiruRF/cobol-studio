@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cbl text eol=lf
+*.cpy text eol=lf
+contracts/schema/** linguist-generated=true
+web/src/types/contracts.ts linguist-generated=true
+web/package-lock.json linguist-generated=true
+backend/uv.lock linguist-generated=true

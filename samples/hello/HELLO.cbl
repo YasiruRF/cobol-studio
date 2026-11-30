@@ -1,0 +1,12 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. HELLO.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  WS-COUNT        PIC 9(2)    VALUE 0.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           PERFORM 3 TIMES
+               ADD 1 TO WS-COUNT
+           END-PERFORM
+           DISPLAY "HELLO FROM COBOL STUDIO " WS-COUNT
+           STOP RUN.

@@ -1,0 +1,241 @@
+{
+  "ir_version": "0.1.0",
+  "program_id": "LOANCALC",
+  "source_files": [
+    "LOANCALC.cbl"
+  ],
+  "storage_size": 14,
+  "fields": [
+    {
+      "id": "f1",
+      "name": "WS-BALANCE",
+      "level": 1,
+      "children": [],
+      "offset": 0,
+      "length": 5,
+      "usage": "COMP-3",
+      "pic": {
+        "raw": "S9(7)V99",
+        "category": "NUMERIC",
+        "digits": 9,
+        "scale": 2,
+        "signed": true
+      },
+      "value": {
+        "kind": "num",
+        "value": "1000.00"
+      },
+      "section": "WORKING-STORAGE",
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 8,
+        "col": 1
+      }
+    },
+    {
+      "id": "f2",
+      "name": "WS-RATE",
+      "level": 1,
+      "children": [],
+      "offset": 5,
+      "length": 4,
+      "usage": "DISPLAY",
+      "pic": {
+        "raw": "9V999",
+        "category": "NUMERIC",
+        "digits": 4,
+        "scale": 3,
+        "signed": false
+      },
+      "value": {
+        "kind": "num",
+        "value": "0.015"
+      },
+      "section": "WORKING-STORAGE",
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 9,
+        "col": 1
+      }
+    },
+    {
+      "id": "f3",
+      "name": "WS-INTEREST",
+      "level": 1,
+      "children": [],
+      "offset": 9,
+      "length": 5,
+      "usage": "COMP-3",
+      "pic": {
+        "raw": "S9(7)V99",
+        "category": "NUMERIC",
+        "digits": 9,
+        "scale": 2,
+        "signed": true
+      },
+      "section": "WORKING-STORAGE",
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 10,
+        "col": 1
+      }
+    }
+  ],
+  "conditions": [],
+  "paragraphs": [
+    {
+      "name": "MAIN-PARA",
+      "entry_block": "MAIN-PARA.b0",
+      "blocks": [
+        {
+          "id": "MAIN-PARA.b0",
+          "instrs": [
+            {
+              "op": "PERFORM_CALL",
+              "para": "CALC-INTEREST",
+              "src": {
+                "file": "LOANCALC.cbl",
+                "line": 14,
+                "col": 1
+              }
+            },
+            {
+              "op": "DISPLAY",
+              "items": [
+                {
+                  "kind": "lit",
+                  "value": {
+                    "kind": "str",
+                    "value": "INTEREST: "
+                  }
+                },
+                {
+                  "kind": "ref",
+                  "field": "f3",
+                  "subscripts": []
+                }
+              ],
+              "no_advancing": false,
+              "src": {
+                "file": "LOANCALC.cbl",
+                "line": 15,
+                "col": 1
+              }
+            }
+          ],
+          "terminator": {
+            "op": "STOP",
+            "kind": "STOP RUN",
+            "src": {
+              "file": "LOANCALC.cbl",
+              "line": 16,
+              "col": 1
+            }
+          }
+        }
+      ],
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 13,
+        "col": 1
+      }
+    },
+    {
+      "name": "CALC-INTEREST",
+      "entry_block": "CALC-INTEREST.b0",
+      "blocks": [
+        {
+          "id": "CALC-INTEREST.b0",
+          "instrs": [
+            {
+              "op": "COMPUTE",
+              "verb": "COMPUTE",
+              "targets": [
+                {
+                  "ref": {
+                    "kind": "ref",
+                    "field": "f3",
+                    "subscripts": []
+                  },
+                  "rounded": true
+                }
+              ],
+              "expr": {
+                "kind": "bin",
+                "op": "*",
+                "left": {
+                  "kind": "ref",
+                  "field": "f1",
+                  "subscripts": []
+                },
+                "right": {
+                  "kind": "ref",
+                  "field": "f2",
+                  "subscripts": []
+                }
+              },
+              "src": {
+                "file": "LOANCALC.cbl",
+                "line": 18,
+                "col": 1
+              }
+            }
+          ],
+          "terminator": {
+            "op": "BRANCH",
+            "cond": {
+              "kind": "size_error"
+            },
+            "if_true": "CALC-INTEREST.b1",
+            "if_false": "CALC-INTEREST.b2"
+          }
+        },
+        {
+          "id": "CALC-INTEREST.b1",
+          "instrs": [
+            {
+              "op": "MOVE",
+              "source": {
+                "kind": "lit",
+                "value": {
+                  "kind": "fig",
+                  "value": "ZERO",
+                  "all": false
+                }
+              },
+              "targets": [
+                {
+                  "kind": "ref",
+                  "field": "f3",
+                  "subscripts": []
+                }
+              ],
+              "src": {
+                "file": "LOANCALC.cbl",
+                "line": 19,
+                "col": 1
+              }
+            }
+          ],
+          "terminator": {
+            "op": "JUMP",
+            "target": "CALC-INTEREST.b2"
+          }
+        },
+        {
+          "id": "CALC-INTEREST.b2",
+          "instrs": [],
+          "terminator": {
+            "op": "PARA_END"
+          }
+        }
+      ],
+      "src": {
+        "file": "LOANCALC.cbl",
+        "line": 17,
+        "col": 1
+      }
+    }
+  ],
+  "entry_paragraph": "MAIN-PARA"
+}

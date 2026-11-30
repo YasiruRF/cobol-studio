@@ -1,0 +1,96 @@
+{
+  "run_version": "0.1.0",
+  "run_id": "r-0001",
+  "created_at": "2026-12-01T10:00:00Z",
+  "reference": {
+    "name": "LOANCALC (COBOL)",
+    "kind": "cobol",
+    "command": [],
+    "timeout_ms": 5000,
+    "cobol": {
+      "program": "samples/loancalc/LOANCALC.cbl",
+      "copybook_dirs": [
+        "samples/loancalc/copybooks"
+      ],
+      "input_record": "LOAN-IN",
+      "output_record": "LOAN-OUT",
+      "executor": "gnucobol"
+    }
+  },
+  "candidate": {
+    "name": "loancalc.py",
+    "kind": "command",
+    "command": [
+      "python3",
+      "samples/loancalc/loancalc.py"
+    ],
+    "timeout_ms": 5000
+  },
+  "lint": [
+    {
+      "rule": "COMP3_TO_FLOAT",
+      "severity": "high",
+      "cobol_path": "LOAN-REC.BALANCE",
+      "json_path": "balance",
+      "message": "Packed decimal S9(7)V99 mapped to a JSON number that the candidate parses as float"
+    }
+  ],
+  "cases": [
+    {
+      "id": "c-0007",
+      "origin": "boundary",
+      "rule": "round-half",
+      "description": "Interest lands exactly on .005",
+      "target_field": "balance",
+      "inputs": {
+        "balance": "1000.33",
+        "rate": "0.015"
+      }
+    }
+  ],
+  "results": [
+    {
+      "case_id": "c-0007",
+      "reference": {
+        "implementation": "LOANCALC (COBOL)",
+        "status": "ok",
+        "outputs": {
+          "interest": "15.00"
+        },
+        "stderr": "",
+        "duration_ms": 12,
+        "trace_ref": "t-0007"
+      },
+      "candidate": {
+        "implementation": "loancalc.py",
+        "status": "ok",
+        "outputs": {
+          "interest": "14.99"
+        },
+        "stderr": "",
+        "duration_ms": 30
+      },
+      "verdict": "mismatch",
+      "discrepancies": [
+        {
+          "id": "d-0001",
+          "case_id": "c-0007",
+          "field": "interest",
+          "expected": "15.00",
+          "actual": "14.99",
+          "class": "ROUNDING",
+          "detail": "COBOL ROUNDED rounds half away from zero; Python round() uses banker's rounding on a float"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "matched": 0,
+    "mismatched": 1,
+    "errored": 0,
+    "by_class": {
+      "ROUNDING": 1
+    }
+  }
+}

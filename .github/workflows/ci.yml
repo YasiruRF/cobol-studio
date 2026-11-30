@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (lint, test, contracts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Ruff lint & format
+        working-directory: backend
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Pytest
+        working-directory: backend
+        run: uv run pytest -q
+      - name: Check contracts in sync
+        working-directory: backend
+        run: |
+          uv run python scripts/export_contracts.py
+          git diff --exit-code -- ../contracts/schema ../contracts/examples
+
+  web:
+    name: Web (lint, typecheck, build, types)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web deps
+        working-directory: web
+        run: npm ci
+      - name: Check TS contract types in sync
+        working-directory: web
+        run: |
+          npm run -s gen:types
+          git diff --exit-code -- src/types/contracts.ts
+      - name: Lint, typecheck, build
+        working-directory: web
+        run: |
+          npm run -s lint
+          npm run -s typecheck
+          npm run -s build
+
+  secrets:
+    name: Secrets scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  pr-hygiene:
+    name: PR branch, title & template
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ ! "$HEAD_REF" =~ ^(feat|fix|test|docs|chore|refactor|contract)/[a-z]-[0-9]{2}-[a-z0-9-]+$ ]]; then
+            echo "Invalid branch name: '$HEAD_REF'"
+            echo "Expected: <type>/<task-id>-<short-desc> (e.g. feat/c-03-pic-parser or chore/x-00-setup)"
+            exit 1
+          fi
+      - name: Check PR title & body
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+
+          title = os.environ["PR_TITLE"]
+          body = os.environ.get("PR_BODY") or ""
+
+          if not re.match(r"^(feat|fix|test|docs|chore|refactor|contract)(\([a-z0-9_-]+\))?: [A-Z]-\d{2} .+", title):
+              print(f"Invalid PR title: {title!r}")
+              print("Expected Conventional Commit with task id, e.g. 'feat(edgecase): E-04 boundary case generator'")
+              sys.exit(1)
+
+          required_sections = ["## Summary", "## AI Usage", "## How to Verify", "## Checklist"]
+          missing = [s for s in required_sections if s not in body]
+          if missing:
+              print(f"PR description is missing required sections: {missing}")
+              sys.exit(1)
+          EOF

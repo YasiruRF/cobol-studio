@@ -1,0 +1,3190 @@
+{
+  "$defs": {
+    "Accept": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "ACCEPT",
+          "default": "ACCEPT",
+          "type": "string"
+        },
+        "source": {
+          "default": "SYSIN",
+          "enum": [
+            "SYSIN",
+            "DATE",
+            "TIME",
+            "DAY",
+            "DAY-OF-WEEK"
+          ],
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        }
+      },
+      "required": [
+        "target",
+        "src"
+      ],
+      "title": "Accept",
+      "type": "object"
+    },
+    "AdapterSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "cobol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CobolTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "command": {
+          "default": [],
+          "description": "For kind=command, e.g. ['python', 'loancalc.py']",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "enum": [
+            "cobol",
+            "command"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name, e.g. 'LOANCALC (COBOL)' or 'loancalc.py'",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 5000,
+          "maximum": 60000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "AdapterSpec",
+      "type": "object"
+    },
+    "ApiError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "diagnostics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "type": "array"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ApiError",
+      "type": "object"
+    },
+    "ArithTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "rounded": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "ArithTarget",
+      "type": "object"
+    },
+    "BasicBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Unique within the program, e.g. 'MAIN-PARA.b0'",
+          "type": "string"
+        },
+        "instrs": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "ACCEPT": "#/$defs/Accept",
+                "COMPUTE": "#/$defs/Compute",
+                "DISPLAY": "#/$defs/Display",
+                "INITIALIZE": "#/$defs/Initialize",
+                "MOVE": "#/$defs/Move",
+                "PERFORM_CALL": "#/$defs/PerformCall",
+                "SET_TRUE": "#/$defs/SetTrue"
+              },
+              "propertyName": "op"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Move"
+              },
+              {
+                "$ref": "#/$defs/Compute"
+              },
+              {
+                "$ref": "#/$defs/PerformCall"
+              },
+              {
+                "$ref": "#/$defs/Display"
+              },
+              {
+                "$ref": "#/$defs/Accept"
+              },
+              {
+                "$ref": "#/$defs/SetTrue"
+              },
+              {
+                "$ref": "#/$defs/Initialize"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "terminator": {
+          "discriminator": {
+            "mapping": {
+              "BRANCH": "#/$defs/Branch",
+              "JUMP": "#/$defs/Jump",
+              "PARA_END": "#/$defs/ParaEnd",
+              "STOP": "#/$defs/Stop"
+            },
+            "propertyName": "op"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Jump"
+            },
+            {
+              "$ref": "#/$defs/Branch"
+            },
+            {
+              "$ref": "#/$defs/ParaEnd"
+            },
+            {
+              "$ref": "#/$defs/Stop"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "terminator"
+      ],
+      "title": "BasicBlock",
+      "type": "object"
+    },
+    "BinOp": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "bin",
+          "default": "bin",
+          "type": "string"
+        },
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        },
+        "op": {
+          "enum": [
+            "+",
+            "-",
+            "*",
+            "/",
+            "**"
+          ],
+          "type": "string"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "left",
+        "right"
+      ],
+      "title": "BinOp",
+      "type": "object"
+    },
+    "Branch": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "discriminator": {
+            "mapping": {
+              "and": "#/$defs/Logic",
+              "class": "#/$defs/ClassTest",
+              "cmp": "#/$defs/Cmp",
+              "cond88": "#/$defs/CondName",
+              "not": "#/$defs/Not",
+              "or": "#/$defs/Logic",
+              "size_error": "#/$defs/SizeError"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Cmp"
+            },
+            {
+              "$ref": "#/$defs/CondName"
+            },
+            {
+              "$ref": "#/$defs/ClassTest"
+            },
+            {
+              "$ref": "#/$defs/Logic"
+            },
+            {
+              "$ref": "#/$defs/Not"
+            },
+            {
+              "$ref": "#/$defs/SizeError"
+            }
+          ]
+        },
+        "if_false": {
+          "type": "string"
+        },
+        "if_true": {
+          "type": "string"
+        },
+        "op": {
+          "const": "BRANCH",
+          "default": "BRANCH",
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "cond",
+        "if_true",
+        "if_false"
+      ],
+      "title": "Branch",
+      "type": "object"
+    },
+    "BusinessRule": {
+      "additionalProperties": false,
+      "properties": {
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "paragraph": {
+          "type": "string"
+        },
+        "program_id": {
+          "type": "string"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reviewer_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "statement": {
+          "description": "Plain-English rule, e.g. 'Late fee is 2% when overdue > 30 days'",
+          "type": "string"
+        },
+        "status": {
+          "default": "proposed",
+          "enum": [
+            "proposed",
+            "accepted",
+            "edited",
+            "rejected"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "program_id",
+        "paragraph",
+        "statement",
+        "citations"
+      ],
+      "title": "BusinessRule",
+      "type": "object"
+    },
+    "CaseResult": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/Execution"
+        },
+        "case_id": {
+          "type": "string"
+        },
+        "discrepancies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Discrepancy"
+          },
+          "type": "array"
+        },
+        "reference": {
+          "$ref": "#/$defs/Execution"
+        },
+        "verdict": {
+          "enum": [
+            "match",
+            "mismatch",
+            "error"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "reference",
+        "candidate",
+        "verdict"
+      ],
+      "title": "CaseResult",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "source",
+            "trace",
+            "discrepancy",
+            "ir"
+          ],
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "kind=discrepancy|ir: id"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "kind=source"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "kind=trace: TraceEvent.step"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "citations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "fact",
+            "interpretation"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "verified": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "kind"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "ClassTest": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "class",
+          "default": "class",
+          "type": "string"
+        },
+        "operand": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        },
+        "test": {
+          "enum": [
+            "NUMERIC",
+            "ALPHABETIC",
+            "POSITIVE",
+            "NEGATIVE",
+            "ZERO"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "operand",
+        "test"
+      ],
+      "title": "ClassTest",
+      "type": "object"
+    },
+    "Cmp": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "cmp",
+          "default": "cmp",
+          "type": "string"
+        },
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        },
+        "op": {
+          "enum": [
+            "=",
+            "<>",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "type": "string"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "left",
+        "right"
+      ],
+      "title": "Cmp",
+      "type": "object"
+    },
+    "CobolTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "copybook_dirs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "executor": {
+          "default": "gnucobol",
+          "enum": [
+            "gnucobol",
+            "interpreter"
+          ],
+          "type": "string"
+        },
+        "input_record": {
+          "description": "01-level name read from stdin",
+          "type": "string"
+        },
+        "output_record": {
+          "description": "01-level name written to stdout",
+          "type": "string"
+        },
+        "program": {
+          "description": "Path to .cbl relative to project root",
+          "type": "string"
+        }
+      },
+      "required": [
+        "program",
+        "input_record",
+        "output_record"
+      ],
+      "title": "CobolTarget",
+      "type": "object"
+    },
+    "CompileRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceBundle"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "CompileRequest",
+      "type": "object"
+    },
+    "CompileResult": {
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "type": "array"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "program": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Program"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "CompileResult",
+      "type": "object"
+    },
+    "Compute": {
+      "additionalProperties": false,
+      "description": "COMPUTE and the arithmetic verbs, all normalised to target := expr.",
+      "properties": {
+        "expr": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        },
+        "op": {
+          "const": "COMPUTE",
+          "default": "COMPUTE",
+          "type": "string"
+        },
+        "remainder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/ArithTarget"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "verb": {
+          "default": "COMPUTE",
+          "enum": [
+            "COMPUTE",
+            "ADD",
+            "SUBTRACT",
+            "MULTIPLY",
+            "DIVIDE"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "targets",
+        "expr",
+        "src"
+      ],
+      "title": "Compute",
+      "type": "object"
+    },
+    "CondName": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "description": "Condition88 id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "cond88",
+          "default": "cond88",
+          "type": "string"
+        }
+      },
+      "required": [
+        "condition"
+      ],
+      "title": "CondName",
+      "type": "object"
+    },
+    "Condition88": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "id of the conditional variable",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ranges": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fig": "#/$defs/FigLit",
+                    "num": "#/$defs/NumLit",
+                    "str": "#/$defs/StrLit"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/NumLit"
+                  },
+                  {
+                    "$ref": "#/$defs/StrLit"
+                  },
+                  {
+                    "$ref": "#/$defs/FigLit"
+                  }
+                ]
+              },
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fig": "#/$defs/FigLit",
+                    "num": "#/$defs/NumLit",
+                    "str": "#/$defs/StrLit"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/NumLit"
+                  },
+                  {
+                    "$ref": "#/$defs/StrLit"
+                  },
+                  {
+                    "$ref": "#/$defs/FigLit"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "values": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "fig": "#/$defs/FigLit",
+                "num": "#/$defs/NumLit",
+                "str": "#/$defs/StrLit"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/NumLit"
+              },
+              {
+                "$ref": "#/$defs/StrLit"
+              },
+              {
+                "$ref": "#/$defs/FigLit"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "field",
+        "src"
+      ],
+      "title": "Condition88",
+      "type": "object"
+    },
+    "DataItem": {
+      "additionalProperties": false,
+      "description": "One entry in DATA DIVISION. Group items have pic=None and children.",
+      "properties": {
+        "children": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Unique stable id, e.g. 'f12'. Referenced everywhere else.",
+          "type": "string"
+        },
+        "length": {
+          "description": "Byte length of ONE occurrence.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "level": {
+          "maximum": 88,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "occurs": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "offset": {
+          "description": "Byte offset in program storage.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pic"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "redefines": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "id of redefined item"
+        },
+        "section": {
+          "default": "WORKING-STORAGE",
+          "enum": [
+            "WORKING-STORAGE",
+            "LINKAGE",
+            "FILE",
+            "LOCAL-STORAGE"
+          ],
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "usage": {
+          "default": "DISPLAY",
+          "enum": [
+            "DISPLAY",
+            "COMP",
+            "COMP-3"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "fig": "#/$defs/FigLit",
+                  "num": "#/$defs/NumLit",
+                  "str": "#/$defs/StrLit"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/NumLit"
+                },
+                {
+                  "$ref": "#/$defs/StrLit"
+                },
+                {
+                  "$ref": "#/$defs/FigLit"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "level",
+        "offset",
+        "length",
+        "src"
+      ],
+      "title": "DataItem",
+      "type": "object"
+    },
+    "Diagnostic": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "Stable code, e.g. 'CS1001'. Listed in docs/contracts.md.",
+          "type": "string"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "title": "Diagnostic",
+      "type": "object"
+    },
+    "Discrepancy": {
+      "additionalProperties": false,
+      "properties": {
+        "actual": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Candidate value"
+        },
+        "case_id": {
+          "type": "string"
+        },
+        "class": {
+          "enum": [
+            "ROUNDING",
+            "TRUNCATION",
+            "OVERFLOW",
+            "SIGN",
+            "PRECISION",
+            "FORMAT",
+            "CRASH"
+          ],
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "type": "string"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Reference (COBOL) value"
+        },
+        "field": {
+          "description": "json_path that differs",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "case_id",
+        "field",
+        "expected",
+        "actual",
+        "class"
+      ],
+      "title": "Discrepancy",
+      "type": "object"
+    },
+    "Display": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "bin": "#/$defs/BinOp",
+                "lit": "#/$defs/LitExpr",
+                "neg": "#/$defs/Neg",
+                "ref": "#/$defs/Ref"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Ref"
+              },
+              {
+                "$ref": "#/$defs/LitExpr"
+              },
+              {
+                "$ref": "#/$defs/BinOp"
+              },
+              {
+                "$ref": "#/$defs/Neg"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "no_advancing": {
+          "default": false,
+          "type": "boolean"
+        },
+        "op": {
+          "const": "DISPLAY",
+          "default": "DISPLAY",
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        }
+      },
+      "required": [
+        "items",
+        "src"
+      ],
+      "title": "Display",
+      "type": "object"
+    },
+    "EdgecaseRun": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/AdapterSpec"
+        },
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/TestCase"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "description": "ISO-8601 UTC",
+          "type": "string"
+        },
+        "lint": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LintFinding"
+          },
+          "type": "array"
+        },
+        "reference": {
+          "$ref": "#/$defs/AdapterSpec"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/CaseResult"
+          },
+          "type": "array"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "run_version": {
+          "default": "0.1.0",
+          "type": "string"
+        },
+        "summary": {
+          "$ref": "#/$defs/RunSummary"
+        }
+      },
+      "required": [
+        "run_id",
+        "created_at",
+        "reference",
+        "candidate",
+        "cases",
+        "results",
+        "summary"
+      ],
+      "title": "EdgecaseRun",
+      "type": "object"
+    },
+    "EdgecaseRunRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/AdapterSpec"
+        },
+        "include_ai_cases": {
+          "default": false,
+          "type": "boolean"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "max_cases": {
+          "default": 500,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "reference": {
+          "$ref": "#/$defs/AdapterSpec"
+        },
+        "seed": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reference",
+        "candidate",
+        "mapping"
+      ],
+      "title": "EdgecaseRunRequest",
+      "type": "object"
+    },
+    "Execution": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "implementation": {
+          "description": "AdapterSpec.name",
+          "type": "string"
+        },
+        "outputs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "json_path -> exact text value"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "crash",
+            "timeout",
+            "invalid_output"
+          ],
+          "type": "string"
+        },
+        "stderr": {
+          "default": "",
+          "type": "string"
+        },
+        "trace_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trace id for COBOL runs (drill-down)"
+        }
+      },
+      "required": [
+        "implementation",
+        "status"
+      ],
+      "title": "Execution",
+      "type": "object"
+    },
+    "ExplainRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "program_id": {
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_id": {
+          "description": "Paragraph name, DataItem id, Diagnostic code+line, Discrepancy id",
+          "type": "string"
+        },
+        "target_kind": {
+          "enum": [
+            "paragraph",
+            "field",
+            "diagnostic",
+            "discrepancy",
+            "program"
+          ],
+          "type": "string"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "target_kind",
+        "target_id",
+        "program_id"
+      ],
+      "title": "ExplainRequest",
+      "type": "object"
+    },
+    "Explanation": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "enum": [
+            "code_analyst",
+            "failure_analyst"
+          ],
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "type": "array"
+        },
+        "generated_at": {
+          "description": "ISO-8601 UTC",
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "suggested_fix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "summary": {
+          "type": "string"
+        },
+        "target_id": {
+          "type": "string"
+        },
+        "target_kind": {
+          "enum": [
+            "paragraph",
+            "field",
+            "diagnostic",
+            "discrepancy",
+            "program"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_kind",
+        "target_id",
+        "summary",
+        "claims",
+        "agent",
+        "model",
+        "generated_at"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    },
+    "FieldChange": {
+      "additionalProperties": false,
+      "properties": {
+        "after_hex": {
+          "type": "string"
+        },
+        "after_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before_hex": {
+          "type": "string"
+        },
+        "before_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "field": {
+          "description": "DataItem id",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "name",
+        "before_hex",
+        "after_hex"
+      ],
+      "title": "FieldChange",
+      "type": "object"
+    },
+    "FieldMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "cobol_path": {
+          "description": "LayoutField.path, e.g. 'LOAN-REC.BALANCE'",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "in",
+            "out"
+          ],
+          "type": "string"
+        },
+        "json_path": {
+          "description": "Key in adapter JSON, e.g. 'balance'",
+          "type": "string"
+        },
+        "json_type": {
+          "default": "number",
+          "enum": [
+            "number",
+            "integer",
+            "string",
+            "boolean"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "cobol_path",
+        "json_path",
+        "direction"
+      ],
+      "title": "FieldMapping",
+      "type": "object"
+    },
+    "FigLit": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "default": false,
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "fig",
+          "default": "fig",
+          "type": "string"
+        },
+        "value": {
+          "enum": [
+            "ZERO",
+            "SPACE",
+            "HIGH-VALUE",
+            "LOW-VALUE",
+            "QUOTE"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "FigLit",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "properties": {
+        "gemini": {
+          "type": "boolean"
+        },
+        "gnucobol": {
+          "type": "boolean"
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "gnucobol",
+        "gemini"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "Initialize": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "INITIALIZE",
+          "default": "INITIALIZE",
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets",
+        "src"
+      ],
+      "title": "Initialize",
+      "type": "object"
+    },
+    "Jump": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "JUMP",
+          "default": "JUMP",
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target": {
+          "description": "BasicBlock id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "Jump",
+      "type": "object"
+    },
+    "LayoutField": {
+      "additionalProperties": false,
+      "properties": {
+        "is_group": {
+          "default": false,
+          "type": "boolean"
+        },
+        "length": {
+          "description": "Byte length of ONE occurrence",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "level": {
+          "maximum": 49,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "occurs": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "offset": {
+          "description": "Byte offset from the START OF THE RECORD",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "Dotted path from the record root, e.g. 'LOAN-REC.BALANCE'",
+          "type": "string"
+        },
+        "pic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pic"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None for group items"
+        },
+        "redefines": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "path of redefined field"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "usage": {
+          "default": "DISPLAY",
+          "enum": [
+            "DISPLAY",
+            "COMP",
+            "COMP-3"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "level",
+        "offset",
+        "length"
+      ],
+      "title": "LayoutField",
+      "type": "object"
+    },
+    "LayoutRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "record": {
+          "description": "01-level name",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceBundle"
+        }
+      },
+      "required": [
+        "source",
+        "record"
+      ],
+      "title": "LayoutRequest",
+      "type": "object"
+    },
+    "LayoutResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "type": "array"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordLayout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "LayoutResponse",
+      "type": "object"
+    },
+    "LintFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "cobol_path": {
+          "type": "string"
+        },
+        "json_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "type": "string"
+        },
+        "rule": {
+          "description": "e.g. 'COMP3_TO_FLOAT', 'SIGN_DROPPED', 'LENGTH_MISMATCH'",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "severity",
+        "cobol_path",
+        "message"
+      ],
+      "title": "LintFinding",
+      "type": "object"
+    },
+    "LitExpr": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "lit",
+          "default": "lit",
+          "type": "string"
+        },
+        "value": {
+          "discriminator": {
+            "mapping": {
+              "fig": "#/$defs/FigLit",
+              "num": "#/$defs/NumLit",
+              "str": "#/$defs/StrLit"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NumLit"
+            },
+            {
+              "$ref": "#/$defs/StrLit"
+            },
+            {
+              "$ref": "#/$defs/FigLit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "LitExpr",
+      "type": "object"
+    },
+    "Logic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "and",
+            "or"
+          ],
+          "type": "string"
+        },
+        "operands": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/$defs/Logic",
+                "class": "#/$defs/ClassTest",
+                "cmp": "#/$defs/Cmp",
+                "cond88": "#/$defs/CondName",
+                "not": "#/$defs/Not",
+                "or": "#/$defs/Logic",
+                "size_error": "#/$defs/SizeError"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Cmp"
+              },
+              {
+                "$ref": "#/$defs/CondName"
+              },
+              {
+                "$ref": "#/$defs/ClassTest"
+              },
+              {
+                "$ref": "#/$defs/Logic"
+              },
+              {
+                "$ref": "#/$defs/Not"
+              },
+              {
+                "$ref": "#/$defs/SizeError"
+              }
+            ]
+          },
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "operands"
+      ],
+      "title": "Logic",
+      "type": "object"
+    },
+    "Mapping": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FieldMapping"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "input_layout": {
+          "$ref": "#/$defs/RecordLayout"
+        },
+        "mapping_version": {
+          "default": "0.1.0",
+          "type": "string"
+        },
+        "output_layout": {
+          "$ref": "#/$defs/RecordLayout"
+        }
+      },
+      "required": [
+        "input_layout",
+        "output_layout",
+        "fields"
+      ],
+      "title": "Mapping",
+      "type": "object"
+    },
+    "Move": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "MOVE",
+          "default": "MOVE",
+          "type": "string"
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "targets",
+        "src"
+      ],
+      "title": "Move",
+      "type": "object"
+    },
+    "Neg": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "neg",
+          "default": "neg",
+          "type": "string"
+        },
+        "operand": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        }
+      },
+      "required": [
+        "operand"
+      ],
+      "title": "Neg",
+      "type": "object"
+    },
+    "Not": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "not",
+          "default": "not",
+          "type": "string"
+        },
+        "operand": {
+          "discriminator": {
+            "mapping": {
+              "and": "#/$defs/Logic",
+              "class": "#/$defs/ClassTest",
+              "cmp": "#/$defs/Cmp",
+              "cond88": "#/$defs/CondName",
+              "not": "#/$defs/Not",
+              "or": "#/$defs/Logic",
+              "size_error": "#/$defs/SizeError"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Cmp"
+            },
+            {
+              "$ref": "#/$defs/CondName"
+            },
+            {
+              "$ref": "#/$defs/ClassTest"
+            },
+            {
+              "$ref": "#/$defs/Logic"
+            },
+            {
+              "$ref": "#/$defs/Not"
+            },
+            {
+              "$ref": "#/$defs/SizeError"
+            }
+          ]
+        }
+      },
+      "required": [
+        "operand"
+      ],
+      "title": "Not",
+      "type": "object"
+    },
+    "NumLit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "num",
+          "default": "num",
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "NumLit",
+      "type": "object"
+    },
+    "ParaEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "next_para": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Paragraph that follows textually (fall-through)"
+        },
+        "op": {
+          "const": "PARA_END",
+          "default": "PARA_END",
+          "type": "string"
+        }
+      },
+      "title": "ParaEnd",
+      "type": "object"
+    },
+    "Paragraph": {
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/BasicBlock"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "entry_block": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        }
+      },
+      "required": [
+        "name",
+        "entry_block",
+        "blocks",
+        "src"
+      ],
+      "title": "Paragraph",
+      "type": "object"
+    },
+    "PerformCall": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "PERFORM_CALL",
+          "default": "PERFORM_CALL",
+          "type": "string"
+        },
+        "para": {
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "thru": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "para",
+        "src"
+      ],
+      "title": "PerformCall",
+      "type": "object"
+    },
+    "Pic": {
+      "additionalProperties": false,
+      "description": "Parsed PICTURE clause. Example: raw=\"S9(7)V99\" -> digits=9, scale=2, signed=True.",
+      "properties": {
+        "category": {
+          "enum": [
+            "NUMERIC",
+            "ALPHANUMERIC",
+            "ALPHABETIC"
+          ],
+          "type": "string"
+        },
+        "digits": {
+          "description": "Numeric: total digits. Alphanumeric: characters.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "raw": {
+          "type": "string"
+        },
+        "scale": {
+          "default": 0,
+          "description": "Digits after the implied decimal point (V).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "signed": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "raw",
+        "category",
+        "digits"
+      ],
+      "title": "Pic",
+      "type": "object"
+    },
+    "Program": {
+      "additionalProperties": false,
+      "properties": {
+        "conditions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Condition88"
+          },
+          "type": "array"
+        },
+        "entry_paragraph": {
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/DataItem"
+          },
+          "type": "array"
+        },
+        "ir_version": {
+          "default": "0.1.0",
+          "type": "string"
+        },
+        "paragraphs": {
+          "items": {
+            "$ref": "#/$defs/Paragraph"
+          },
+          "type": "array"
+        },
+        "program_id": {
+          "type": "string"
+        },
+        "source_files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "storage_size": {
+          "description": "Total bytes of WORKING-STORAGE",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "program_id",
+        "source_files",
+        "storage_size",
+        "fields",
+        "paragraphs",
+        "entry_paragraph"
+      ],
+      "title": "Program",
+      "type": "object"
+    },
+    "RecordLayout": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/LayoutField"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "layout_version": {
+          "default": "0.1.0",
+          "type": "string"
+        },
+        "length": {
+          "description": "Total record length in bytes",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "description": "01-level record name, e.g. 'LOAN-REC'",
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "length",
+        "fields"
+      ],
+      "title": "RecordLayout",
+      "type": "object"
+    },
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "DataItem id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "ref",
+          "default": "ref",
+          "type": "string"
+        },
+        "refmod": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "discriminator": {
+                    "mapping": {
+                      "bin": "#/$defs/BinOp",
+                      "lit": "#/$defs/LitExpr",
+                      "neg": "#/$defs/Neg",
+                      "ref": "#/$defs/Ref"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/Ref"
+                    },
+                    {
+                      "$ref": "#/$defs/LitExpr"
+                    },
+                    {
+                      "$ref": "#/$defs/BinOp"
+                    },
+                    {
+                      "$ref": "#/$defs/Neg"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "discriminator": {
+                        "mapping": {
+                          "bin": "#/$defs/BinOp",
+                          "lit": "#/$defs/LitExpr",
+                          "neg": "#/$defs/Neg",
+                          "ref": "#/$defs/Ref"
+                        },
+                        "propertyName": "kind"
+                      },
+                      "oneOf": [
+                        {
+                          "$ref": "#/$defs/Ref"
+                        },
+                        {
+                          "$ref": "#/$defs/LitExpr"
+                        },
+                        {
+                          "$ref": "#/$defs/BinOp"
+                        },
+                        {
+                          "$ref": "#/$defs/Neg"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reference modification (start, length)"
+        },
+        "subscripts": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "bin": "#/$defs/BinOp",
+                "lit": "#/$defs/LitExpr",
+                "neg": "#/$defs/Neg",
+                "ref": "#/$defs/Ref"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Ref"
+              },
+              {
+                "$ref": "#/$defs/LitExpr"
+              },
+              {
+                "$ref": "#/$defs/BinOp"
+              },
+              {
+                "$ref": "#/$defs/Neg"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "RegressionSuite": {
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/TestCase"
+          },
+          "type": "array"
+        },
+        "expected": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "default": {},
+          "description": "case_id -> expected outputs (from the reference implementation)",
+          "type": "object"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "name": {
+          "type": "string"
+        },
+        "suite_version": {
+          "default": "0.1.0",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "mapping",
+        "cases"
+      ],
+      "title": "RegressionSuite",
+      "type": "object"
+    },
+    "RuleCatalogue": {
+      "additionalProperties": false,
+      "properties": {
+        "program_id": {
+          "type": "string"
+        },
+        "rules": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BusinessRule"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "program_id"
+      ],
+      "title": "RuleCatalogue",
+      "type": "object"
+    },
+    "RulesRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "paragraphs": {
+          "default": [],
+          "description": "Empty = all paragraphs",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "program_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "program_id"
+      ],
+      "title": "RulesRequest",
+      "type": "object"
+    },
+    "RunOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeErr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "runtime_error",
+            "step_limit",
+            "timeout",
+            "compile_error"
+          ],
+          "type": "string"
+        },
+        "stdout": {
+          "default": "",
+          "type": "string"
+        },
+        "steps": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "RunOutcome",
+      "type": "object"
+    },
+    "RunRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "executor": {
+          "default": "interpreter",
+          "enum": [
+            "interpreter",
+            "gnucobol"
+          ],
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceBundle"
+        },
+        "stdin": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "step_limit": {
+          "default": 100000,
+          "maximum": 5000000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "RunRequest",
+      "type": "object"
+    },
+    "RunResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "type": "array"
+        },
+        "trace": {
+          "$ref": "#/$defs/Trace"
+        },
+        "trace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "trace_id",
+        "trace"
+      ],
+      "title": "RunResponse",
+      "type": "object"
+    },
+    "RunSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "by_class": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "propertyNames": {
+            "enum": [
+              "ROUNDING",
+              "TRUNCATION",
+              "OVERFLOW",
+              "SIGN",
+              "PRECISION",
+              "FORMAT",
+              "CRASH"
+            ]
+          },
+          "type": "object"
+        },
+        "errored": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "matched": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mismatched": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "matched",
+        "mismatched",
+        "errored"
+      ],
+      "title": "RunSummary",
+      "type": "object"
+    },
+    "RuntimeErr": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "RuntimeErr",
+      "type": "object"
+    },
+    "SetTrue": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "description": "Condition88 id",
+          "type": "string"
+        },
+        "op": {
+          "const": "SET_TRUE",
+          "default": "SET_TRUE",
+          "type": "string"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        }
+      },
+      "required": [
+        "condition",
+        "src"
+      ],
+      "title": "SetTrue",
+      "type": "object"
+    },
+    "SizeError": {
+      "additionalProperties": false,
+      "description": "True if the LAST arithmetic instr in this block raised a size error.",
+      "properties": {
+        "kind": {
+          "const": "size_error",
+          "default": "size_error",
+          "type": "string"
+        }
+      },
+      "title": "SizeError",
+      "type": "object"
+    },
+    "SourceBundle": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "filename -> content (programs and copybooks)",
+          "type": "object"
+        },
+        "main": {
+          "description": "filename of the main program",
+          "type": "string"
+        }
+      },
+      "required": [
+        "files",
+        "main"
+      ],
+      "title": "SourceBundle",
+      "type": "object"
+    },
+    "SrcLoc": {
+      "additionalProperties": false,
+      "description": "A location in ORIGINAL source (after COPY expansion, mapped back).",
+      "properties": {
+        "col": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "end_line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "line"
+      ],
+      "title": "SrcLoc",
+      "type": "object"
+    },
+    "Stop": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "STOP RUN",
+          "enum": [
+            "STOP RUN",
+            "GOBACK",
+            "EXIT PROGRAM"
+          ],
+          "type": "string"
+        },
+        "op": {
+          "const": "STOP",
+          "default": "STOP",
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Stop",
+      "type": "object"
+    },
+    "StrLit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "str",
+          "default": "str",
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "StrLit",
+      "type": "object"
+    },
+    "TestCase": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "json_path -> exact text value (decimal or string). None = omitted.",
+          "type": "object"
+        },
+        "origin": {
+          "enum": [
+            "boundary",
+            "ai_suggested",
+            "regression",
+            "manual"
+          ],
+          "type": "string"
+        },
+        "rule": {
+          "description": "Generator rule, e.g. 'max', 'max+1', 'round-half', 'neg-zero'",
+          "type": "string"
+        },
+        "target_field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "json_path the rule targets"
+        }
+      },
+      "required": [
+        "id",
+        "origin",
+        "rule",
+        "inputs"
+      ],
+      "title": "TestCase",
+      "type": "object"
+    },
+    "Trace": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TraceEvent"
+          },
+          "type": "array"
+        },
+        "executor": {
+          "enum": [
+            "interpreter",
+            "gnucobol"
+          ],
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "instruction",
+            "paragraph"
+          ],
+          "type": "string"
+        },
+        "initial_storage_hex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Storage before step 0"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "program_id": {
+          "type": "string"
+        },
+        "trace_version": {
+          "default": "0.1.0",
+          "type": "string"
+        }
+      },
+      "required": [
+        "program_id",
+        "executor",
+        "granularity",
+        "outcome"
+      ],
+      "title": "Trace",
+      "type": "object"
+    },
+    "TraceEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None at paragraph granularity"
+        },
+        "branch_taken": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "call_depth": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "changes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FieldChange"
+          },
+          "type": "array"
+        },
+        "instr_index": {
+          "anyOf": [
+            {
+              "minimum": -1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "-1 = terminator"
+        },
+        "op": {
+          "description": "IR op, e.g. 'COMPUTE', 'BRANCH', or 'PARA_ENTER' for paragraph traces",
+          "type": "string"
+        },
+        "para": {
+          "type": "string"
+        },
+        "size_error": {
+          "default": false,
+          "type": "boolean"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SrcLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stdout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text DISPLAYed by this step"
+        },
+        "step": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "para",
+        "op"
+      ],
+      "title": "TraceEvent",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "COBOL Studio contracts v0.1.0"
+}
