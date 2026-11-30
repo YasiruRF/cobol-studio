@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "gen:types": "json2ts -i ../contracts/schema/cobolstudio.schema.json -o src/types/contracts.ts --unreachableDefinitions --additionalProperties false --bannerComment \"/* AUTO-GENERATED from contracts/schema by 'npm run gen:types'. DO NOT EDIT. */\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
