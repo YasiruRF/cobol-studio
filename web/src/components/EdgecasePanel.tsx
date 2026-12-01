@@ -1,5 +1,6 @@
 "use client";
 // Run summary, discrepancy-class chips and discrepancy rows. W-05 adds lint findings, filtering and regression actions.
+import { ExplanationCard } from "@/components/ExplanationCard";
 import { OriginBadge, Panel } from "@/components/Panel";
 import { useStudio } from "@/components/StudioProvider";
 import type { Discrepancy } from "@/types/contracts";
@@ -48,9 +49,10 @@ function ResultBar({ matched, mismatched, errored, total, running }: Record<"mat
 }
 
 export function EdgecasePanel() {
-  const { edgecaseRun, origin, busy } = useStudio();
+  const { edgecaseRun, explanation, origin, busy } = useStudio();
   const { summary } = edgecaseRun;
   const discrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
+  const explained = discrepancies.find((d) => d.id === explanation.target_id);
   const stats = [
     { label: "Cases", value: summary.total, tone: "text-fg-strong" },
     { label: "Matched", value: summary.matched, tone: "text-ok" },
@@ -102,6 +104,12 @@ export function EdgecasePanel() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {explained && (
+        <div className="mt-3">
+          <ExplanationCard explanation={explanation} />
+        </div>
       )}
     </Panel>
   );
