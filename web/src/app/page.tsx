@@ -1,27 +1,33 @@
-// Studio shell. Each panel is a placeholder owned by a task in docs/tasks.md.
-import { Panel } from "@/components/Panel";
-import { fixtures } from "@/lib/fixtures";
+// Studio shell (W-01). Samples are read on the server; everything interactive lives under StudioProvider.
+import { ActionBar } from "@/components/ActionBar";
+import { EdgecasePanel } from "@/components/EdgecasePanel";
+import { EditorPanel } from "@/components/EditorPanel";
+import { KeyboardShortcuts } from "@/components/KeyboardShortcuts";
+import { SimulatorPanel } from "@/components/SimulatorPanel";
+import { StatusBar } from "@/components/StatusBar";
+import { StudioProvider } from "@/components/StudioProvider";
+import { Toaster } from "@/components/Toaster";
+import { VisualiserPanel } from "@/components/VisualiserPanel";
+import { Workspace } from "@/components/Workspace";
+import { loadSamples } from "@/lib/samples";
 
 export default function Home() {
-  const { trace, edgecaseRun, explanation } = fixtures;
   return (
-    <main className="grid h-screen grid-cols-[1.2fr_1fr] grid-rows-[auto_1fr_1fr] gap-3 bg-zinc-950 p-3">
-      <header className="col-span-2 flex items-center gap-3">
-        <h1 className="text-lg font-bold text-zinc-100">COBOL Studio</h1>
-        <span className="text-xs text-zinc-500">scaffold: panels render contract fixtures</span>
-      </header>
-      <Panel title="Editor" owner="W-02">
-        Monaco editor goes here (@monaco-editor/react installed).
-      </Panel>
-      <Panel title="Simulator" owner="W-03">
-        {trace.events?.length ?? 0} trace events · outcome: {trace.outcome.status}
-      </Panel>
-      <Panel title="Visualiser" owner="W-04">
-        Control-flow graph goes here (@xyflow/react installed).
-      </Panel>
-      <Panel title="EDGECASE" owner="W-05 / W-06">
-        {edgecaseRun.summary.mismatched}/{edgecaseRun.summary.total} mismatched · AI: {explanation.summary}
-      </Panel>
-    </main>
+    <StudioProvider samples={loadSamples()}>
+      <div className="flex h-screen flex-col">
+        <ActionBar />
+        <Workspace
+          panels={{
+            editor: <EditorPanel />,
+            simulator: <SimulatorPanel />,
+            visualiser: <VisualiserPanel />,
+            edgecase: <EdgecasePanel />,
+          }}
+        />
+        <StatusBar />
+      </div>
+      <Toaster />
+      <KeyboardShortcuts />
+    </StudioProvider>
   );
 }
