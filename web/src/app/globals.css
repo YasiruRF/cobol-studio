@@ -1,26 +1,48 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Studio theme: "Modern IDE dark". Use the Tailwind names (bg-surface, text-fg-muted, border-line, ...) in components. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: #1e1e1e; /* app background */
+  --color-surface: #252526; /* panels, top bar */
+  --color-surface-raised: #2d2d30; /* inputs, hover rows */
+  --color-line: #3c3c3c; /* borders, dividers */
+  --color-fg: #d4d4d4; /* body text */
+  --color-fg-strong: #f3f3f3; /* headings */
+  --color-fg-muted: #8a8a8a; /* labels, metadata */
+  --color-accent: #3b82f6; /* primary action, focus, selection */
+  --color-accent-hover: #2563eb;
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-danger: #f87171;
+  --color-ai: #a78bfa; /* everything Gemini wrote; never used for deterministic results */
+  --color-ai-surface: #2a2540;
+
+  /* Type scale: 11 / 12 / 13 px for UI, 16 px only for headline numbers. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 18px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+
+  --font-sans: var(--font-ui-sans), system-ui, sans-serif;
+  --font-mono: var(--font-code-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+/* Native form controls don't inherit fonts by default. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
