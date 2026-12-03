@@ -28,7 +28,7 @@ Run `make check` before pushing any branch — it executes everything CI runs (`
 | `docs/tasks.md` | Task breakdown, owners, expected outcomes, verification |
 | `docs/contracts.md` | Day-1 shared contracts, adapter protocol, diagnostic codes |
 | `AGENTS.md` | Canonical rules for all humans and AI agents |
-| `backend/cobolstudio/contracts/` | Pydantic source-of-truth contracts (`CONTRACTS_VERSION = 0.1.0`) |
+| `backend/cobolstudio/contracts/` | Pydantic source-of-truth contracts (`CONTRACTS_VERSION = 0.2.0`) |
 | `backend/cobolstudio/core/` | Preprocessor, compiler, IR, interpreter, `datamodel/` |
 | `backend/cobolstudio/edgecase/` | Differential testing engine (lint, generator, adapters, comparator) |
 | `backend/cobolstudio/ai/` | Gemini + Google ADK agents, grounding tools, citation verifier |

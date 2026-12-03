@@ -67,8 +67,9 @@ def preprocess(bundle: SourceBundle) -> PreprocessResult:
     copybooks emit CS1001 diagnostics and the original COPY line is kept.
     """
     main_text = bundle.files.get(bundle.main, "")
-    lines = _parse_fixed_format(main_text, bundle.main)
-    expanded, diagnostics = _expand_copy(lines, bundle.files)
+    diagnostics: list[Diagnostic] = []
+    lines = _parse_fixed_format(main_text, bundle.main, diagnostics)
+    expanded = _expand_copy(lines, bundle.files, diagnostics)
     return PreprocessResult(
         ok=not any(d.severity == "error" for d in diagnostics),
         lines=expanded,
@@ -76,64 +77,93 @@ def preprocess(bundle: SourceBundle) -> PreprocessResult:
     )
 
 
-def _parse_fixed_format(text: str, file: str) -> list[ProcessedLine]:
+def _parse_fixed_format(text: str, file: str, diagnostics: list[Diagnostic]) -> list[ProcessedLine]:
     """Split raw source into logical fixed-format code lines.
 
     - Cols 1-6 (sequence area) are dropped.
-    - Col 7 indicator: '*' or '/' = comment (dropped); '-' = continuation
-      (joined to the previous line); anything else = normal code.
+    - Col 7 indicator: '*' or '/' = comment (dropped); 'D'/'d' = debugging
+      line (dropped, GnuCOBOL default); '-' = continuation; else normal code.
+    - Tabs expand to 8-column stops (GnuCOBOL default) before slicing columns.
     - Cols 8-72 (code area) are kept; blank code areas are dropped.
+    - Continuation (ISO/IBM rule): if the previous line ends inside an open
+      literal, the literal runs to col 72 and resumes after the continuation
+      line's first quote; otherwise the first non-blank char of the
+      continuation line directly follows the previous last non-blank char.
+      A continuation with no previous line is kept as a normal line with a
+      CS1004 warning (GnuCOBOL warns and does the same).
     - Every kept line keeps a SrcLoc pointing at its original file:line:col 8.
+      Known limit: text joined from a continuation line maps to the first
+      line's SrcLoc (no per-character column map).
     """
+    width = CODE_END - CODE_START + 1
     lines: list[ProcessedLine] = []
     for lineno, raw in enumerate(text.splitlines(), start=1):
+        raw = raw.expandtabs(8)
         if len(raw) < CODE_START:
             # No code area at all; nothing to keep.
             continue
 
         indicator = raw[INDICATOR_COL - 1]
-        code_area = raw[CODE_START - 1 : CODE_END]
+        # Padded to col 72 so an open literal keeps its trailing spaces.
+        code_area = raw[CODE_START - 1 : CODE_END].ljust(width)
 
-        # Comment lines.
-        if indicator in ("*", "/"):
+        if indicator in ("*", "/", "D", "d"):
             continue
 
         # Blank code area -> skip (even if the indicator col is non-blank).
         if not code_area.strip():
             continue
 
-        # Continuation line: append this line's code area to the previous line.
         if indicator == "-":
-            if lines:
-                previous = lines[-1]
-                lines[-1] = ProcessedLine(
-                    text=previous.text.rstrip() + code_area,
-                    src=previous.src,
+            if not lines:
+                loc = SrcLoc(file=file, line=lineno, col=INDICATOR_COL)
+                diagnostics.append(
+                    Diagnostic(
+                        code="CS1004",
+                        severity="warning",
+                        message="continuation line has no preceding line",
+                        src=loc,
+                        hint="remove the '-' in column 7",
+                    )
                 )
-            continue
+            else:
+                previous = lines[-1]
+                cont = code_area.lstrip()
+                quote = _open_quote(previous.text)
+                if quote is not None and cont.startswith(quote):
+                    joined = previous.text + cont[1:]
+                else:
+                    joined = previous.text.rstrip() + cont
+                lines[-1] = ProcessedLine(text=joined, src=previous.src)
+                continue
 
-        # Normal code line.
-        lines.append(
-            ProcessedLine(
-                text=code_area.rstrip(),
-                src=SrcLoc(file=file, line=lineno, col=CODE_START),
-            )
-        )
+        lines.append(ProcessedLine(text=code_area, src=SrcLoc(file=file, line=lineno, col=CODE_START)))
 
-    return lines
+    return [ProcessedLine(text=line.text.rstrip(), src=line.src) for line in lines]
+
+
+def _open_quote(code: str) -> str | None:
+    """Return the quote char of a literal left open at the end of ``code``."""
+    quote: str | None = None
+    for ch in code:
+        if quote is None:
+            if ch in ('"', "'"):
+                quote = ch
+        elif ch == quote:
+            quote = None  # a doubled quote toggles twice, staying inside
+    return quote
 
 
 def _expand_copy(
     lines: list[ProcessedLine],
     files: dict[str, str],
-) -> tuple[list[ProcessedLine], list[Diagnostic]]:
-    """Expand COPY directives recursively.
+    diagnostics: list[Diagnostic],
+) -> list[ProcessedLine]:
+    """Expand COPY directives recursively, appending problems to ``diagnostics``.
 
     ``expanding`` tracks copybooks currently on the expansion stack so that
     circular COPY references are detected and reported as CS1001.
     """
-    expanded: list[ProcessedLine] = []
-    diagnostics: list[Diagnostic] = []
     expanding: set[str] = set()
 
     def _expand(lines_list: list[ProcessedLine]) -> list[ProcessedLine]:
@@ -158,7 +188,7 @@ def _expand_copy(
                 continue
 
             resolved_name, copybook_text = copybook_text
-            copy_key = name.lower()
+            copy_key = resolved_name.lower()
             if copy_key in expanding:
                 diagnostics.append(
                     Diagnostic(
@@ -173,15 +203,14 @@ def _expand_copy(
 
             expanding.add(copy_key)
             try:
-                copybook_lines = _parse_fixed_format(copybook_text, resolved_name)
+                copybook_lines = _parse_fixed_format(copybook_text, resolved_name, diagnostics)
                 result.extend(_expand(copybook_lines))
             finally:
                 expanding.discard(copy_key)
 
         return result
 
-    expanded = _expand(lines)
-    return expanded, diagnostics
+    return _expand(lines)
 
 
 def _copy_name(code: str) -> str | None:
