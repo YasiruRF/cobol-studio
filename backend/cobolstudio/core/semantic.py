@@ -205,10 +205,10 @@ class _Checker:
                         self.report(
                             "CS3017", "data item not signed", item.src, f"add S to the PICTURE: S{pic.raw}"
                         )
-                    _, digits, exponent = number.as_tuple()
-                    scale = max(0, -int(exponent))
-                    integer_digits = len(digits) - scale if number else 0
-                    if scale > pic.scale or integer_digits > pic.digits - pic.scale:
+                    scale = max(0, -int(number.as_tuple().exponent))
+                    # Leading P (PP99) makes digits - scale negative: the value must be < .01.
+                    limit = Decimal(10) ** (pic.digits - pic.scale)
+                    if scale > pic.scale or abs(number) >= limit:
                         warn("value size exceeds data size", f"{value.value} does not fit PIC {pic.raw}")
             elif isinstance(value, NumLit):
                 warn("alphanumeric value is expected", f"quote the value: VALUE '{value.value}'")

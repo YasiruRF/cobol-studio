@@ -166,6 +166,7 @@ def test_hints_name_the_fix():
         ("01 V PIC 9(2) VALUE 123.", "warning", "value size exceeds data size"),
         ("01 V PIC X(2) VALUE 12.", "warning", "alphanumeric value is expected"),
         ("01 V PIC 9V9 VALUE 1.25.", "warning", "value size exceeds data size"),
+        ("01 V PIC PP99 VALUE .5.", "warning", "value size exceeds data size"),
         ("01 V PIC 9 VALUE -1.", "error", "data item not signed"),
         ("01 V PIC 9(2) VALUE SPACES.", "error", "invalid VALUE clause"),
     ],
@@ -183,6 +184,9 @@ def test_valid_values_are_quiet():
         "01 C PIC 9(2) VALUE HIGH-VALUE.",
         "01 D PIC 9V99 VALUE .5.",
         "01 E PIC X(3) VALUE 'AB'.",
+        "01 F PIC PP99 VALUE 0.",
+        "01 G PIC PP99 VALUE .0012.",
+        "01 H PIC 9(2) VALUE 007.",
     ]
     assert _program(entries, ["STOP RUN."]).diagnostics == []
 
