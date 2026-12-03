@@ -51,11 +51,49 @@ def test_blank_lines_dropped():
     assert _texts(result) == ["DISPLAY 'A'.", "DISPLAY 'B'."]
 
 
-def test_continuation_lines_joined():
-    # Col 7 '-' joins this line's code area to the previous line.
-    source = "       DISPLAY 'HELLO'\n      -       ' WORLD'.\n"
+def test_continuation_of_word_joins_at_first_nonblank():
+    # Not inside a literal: continuation text follows the last non-blank char.
+    source = "       MOVE WS-TOT\n      -       AL TO X.\n"
     result = preprocess(_bundle({"PROG.cbl": source}, "PROG.cbl"))
-    assert _texts(result) == ["DISPLAY 'HELLO'       ' WORLD'."]
+    assert _texts(result) == ["MOVE WS-TOTAL TO X."]
+
+
+def test_continuation_of_open_literal_keeps_spaces_to_col_72():
+    # Open literal runs to col 72; resumes after the continuation line's quote.
+    first = "       DISPLAY 'HELLO"  # literal opens at col 15, ends at col 72
+    source = first + "\n      -    ' WORLD'.\n"
+    result = preprocess(_bundle({"PROG.cbl": source}, "PROG.cbl"))
+    pad = " " * (72 - len(first))
+    assert _texts(result) == ["DISPLAY 'HELLO" + pad + " WORLD'."]
+
+
+def test_continuation_across_three_lines():
+    source = '       DISPLAY "AB\n      -    "CD\n      -    "EF".\n'
+    result = preprocess(_bundle({"PROG.cbl": source}, "PROG.cbl"))
+    text = _texts(result)[0]
+    assert text.startswith('DISPLAY "AB') and text.endswith('EF".')
+    assert text.split('"')[1].replace(" ", "") == "ABCDEF"
+
+
+def test_orphan_continuation_kept_with_cs1004_warning():
+    # GnuCOBOL 3.1.2 warns and treats the line as normal code.
+    source = "      - STOP RUN.\n"
+    result = preprocess(_bundle({"PROG.cbl": source}, "PROG.cbl"))
+    assert result.ok
+    assert _texts(result) == [" STOP RUN."]
+    diag = result.diagnostics[0]
+    assert (diag.code, diag.severity, diag.src.line, diag.src.col) == ("CS1004", "warning", 1, 7)
+
+
+def test_debug_lines_are_dropped():
+    source = "      D    DISPLAY 'DBG'.\n       STOP RUN.\n"
+    result = preprocess(_bundle({"PROG.cbl": source}, "PROG.cbl"))
+    assert _texts(result) == ["STOP RUN."]
+
+
+def test_tabs_expand_to_8_column_stops():
+    result = preprocess(_bundle({"PROG.cbl": "\tSTOP RUN.\n"}, "PROG.cbl"))
+    assert _texts(result) == [" STOP RUN."]  # tab -> col 9
 
 
 # ---------------------------------------------------------------- COPY expansion
