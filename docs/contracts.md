@@ -1,6 +1,7 @@
-# Day-1 Contracts (`0.1.0`)
+# Day-1 Contracts (`0.2.0`)
 
-**Source of truth:** `backend/cobolstudio/contracts/*.py` (`CONTRACTS_VERSION = "0.1.0"`).  
+**Source of truth:** `backend/cobolstudio/contracts/*.py` (`CONTRACTS_VERSION = "0.2.0"`).  
+**Changelog:** `0.2.0` (additive): `ai.BusinessRule.verified: bool = False`, set by the citation verifier so the UI can flag rules whose citations do not resolve.  
 **Generated artifacts** (do not hand-edit; regenerate with `make contracts`):
 - JSON Schema: `contracts/schema/cobolstudio.schema.json`
 - Example fixtures: `contracts/examples/*.json`
