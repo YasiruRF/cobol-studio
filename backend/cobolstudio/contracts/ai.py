@@ -63,6 +63,10 @@ class BusinessRule(Strict):
     status: RuleStatus = "proposed"
     reviewer: str | None = None
     reviewer_note: str | None = None
+    verified: bool = Field(
+        default=False,
+        description="True only if every citation resolves (set by the verifier, never by the model)",
+    )
 
 
 class RuleCatalogue(Strict):
