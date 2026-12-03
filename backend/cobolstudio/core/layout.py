@@ -186,9 +186,13 @@ def _resolve_redefines(node: _Node, roots: list[_Node], error: _ErrorFn) -> None
             (s for s in reversed(siblings[:index]) if s.entry.redefines is None),
             None,
         )
+        named = [s for s in siblings[:index] if s.entry.name.upper() == target_name.upper()]
         if original is not None and original.entry.name.upper() == target_name.upper():
             node.redefines = original
-        elif any(s.entry.name.upper() == target_name.upper() for s in siblings[:index]):
+        elif named and named[-1].entry.redefines is not None:
+            # GnuCOBOL: a REDEFINES must name the original, not another redefinition.
+            error("CS3004", f"'{target_name}' is not the original definition", node.entry.src)
+        elif named:
             error("CS3004", "REDEFINES must follow the original definition", node.entry.src)
         else:
             error("CS3004", f"'{target_name}' is not defined", node.entry.src)
