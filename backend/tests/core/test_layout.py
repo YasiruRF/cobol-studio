@@ -256,6 +256,16 @@ def test_value_and_section_are_carried():
             "REDEFINES must follow the original definition",
         ),
         ([_e(1, "E7", "X", redefines="NOPE")], "CS3004", "'NOPE' is not defined"),
+        (
+            [
+                _e(1, "R"),
+                _e(5, "A", "X(4)"),
+                _e(5, "B", "X(2)", redefines="A"),
+                _e(5, "C", "X", redefines="B"),
+            ],
+            "CS3004",
+            "'B' is not the original definition",
+        ),
         ([_e(1, "E2"), _e(5, "E2D")], "CS3003", "PICTURE clause required for 'E2D'"),
         ([_e(77, "E6")], "CS3003", "PICTURE clause required for 'E6'"),
         (
