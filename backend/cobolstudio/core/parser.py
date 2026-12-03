@@ -138,6 +138,10 @@ class _SyntaxError(Exception):
 
 def parse(tokens: list[Token]) -> ParseResult:
     """Parse a token stream (ending in EOF) into a ProgramAst. Never raises."""
+    if not tokens or tokens[-1].kind is not K.EOF:
+        # peek() relies on a final EOF; tokenize() always adds one.
+        eof_src = tokens[-1].src if tokens else SrcLoc(file="", line=1)
+        tokens = [*tokens, Token(K.EOF, "", eof_src)]
     parser = _Parser(tokens)
     program = parser.program()
     return ParseResult(program=program, diagnostics=parser.diagnostics)
