@@ -8,7 +8,16 @@ from fastapi import FastAPI
 from cobolstudio import __version__
 from cobolstudio.contracts.api import Health
 
+from . import routes_ai, routes_core
+from .errors import BodyLimitMiddleware, install_error_handlers
+from .state import Workspace
+
 app = FastAPI(title="COBOL Studio API", version=__version__)
+app.state.workspace = Workspace()
+app.add_middleware(BodyLimitMiddleware)
+install_error_handlers(app)
+app.include_router(routes_core.router)
+app.include_router(routes_ai.router)
 
 
 @app.get("/api/health", response_model=Health)
