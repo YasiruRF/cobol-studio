@@ -1,4 +1,4 @@
-"""I-04 (AI part): /api/ai/* routes, error mapping, body limit, 501 stubs. Model is mocked; no network."""
+"""I-04 (AI part): /api/ai/* routes, error mapping, body limit, /run 501 stub. Model mocked; no network."""
 
 import json
 import pathlib
@@ -216,9 +216,7 @@ def test_unhandled_error_hides_details(setup):
 @pytest.mark.parametrize(
     ("path", "payload"),
     [
-        ("/api/compile", {"source": {"files": {"A.cbl": ""}, "main": "A.cbl"}}),
         ("/api/run", {"source": {"files": {"A.cbl": ""}, "main": "A.cbl"}}),
-        ("/api/layout", {"source": {"files": {"A.cbl": ""}, "main": "A.cbl"}, "record": "R"}),
     ],
 )
 def test_core_routes_answer_501_until_core_lands(setup, path, payload):
