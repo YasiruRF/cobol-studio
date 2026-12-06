@@ -68,6 +68,39 @@ Any modern implementation (Python, Java, Node, etc.) is invoked as a command:
 | `CS4xxx` | Runtime / interpreter errors (`ON SIZE ERROR` unhandled, division by zero, step limit) |
 | `CS9001` | Unsupported COBOL feature outside the MVP subset (`docs/plan.md` §3.1) |
 
+Codes in use (messages follow GnuCOBOL 3.1.2 wording):
+
+| Code | Meaning |
+|---|---|
+| `CS1001` | Copybook not found / circular `COPY` |
+| `CS1002` | Unterminated literal |
+| `CS1003` | Invalid character |
+| `CS1004` | Continuation line with no preceding line (warning) |
+| `CS2001` | Syntax error |
+| `CS2002` | Inline `PERFORM` not terminated by `END-PERFORM` |
+| `CS3001` | Invalid `PICTURE` |
+| `CS3002` | Level-number structure |
+| `CS3003` | `PICTURE` / `USAGE` clause (missing, on a group, incompatible) |
+| `CS3004` | `REDEFINES` (not the original, not adjacent, larger, undefined) |
+| `CS3010` | Name or paragraph not defined |
+| `CS3011` | Name or paragraph ambiguous (needs qualification) |
+| `CS3012` | Wrong number of subscripts |
+| `CS3013` | Subscript / reference modification out of bounds |
+| `CS3014` | Condition-name (88) misuse |
+| `CS3015` | Not numeric / not an integer where one is required |
+| `CS3016` | Invalid `MOVE` |
+| `CS3017` | `VALUE` clause (size and type mismatches are warnings) |
+
+---
+
+## 5a. IR Semantics (not visible in the schema)
+
+- **`Compute.verb`:** `"COMPUTE"` means *each target = expr*. `ADD` / `SUBTRACT` / `MULTIPLY` / `DIVIDE` mean *each target = target OP expr* (`ADD A B TO C D` → verb `ADD`, expr `A + B`, targets `C`, `D`). GIVING forms are lowered to verb `COMPUTE` with the whole expression. The exception is `DIVIDE … REMAINDER`: verb `DIVIDE`, `remainder` set, expr = `dividend / divisor`, targets = quotient; remainder = dividend − quotient × divisor.
+- **`PERFORM n TIMES`** uses a hidden 77-level field `$TIMES-k` (`PIC S9(9) COMP`, ids `t1`, `t2`…) appended after program storage. Names starting with `$` are compiler-generated.
+- **Paragraph names:** `$ENTRY` holds statements before the first paragraph; statements right after a `SECTION` header form a paragraph named after the section; a name used in several sections becomes `P1 OF A-SEC`.
+- **`storage_size`** covers all items, LINKAGE included (zero-filled; there is no `CALL`).
+- **`STOP RUN`** ends the run even inside a performed paragraph (GnuCOBOL).
+
 ---
 
 ## 6. Changing a Contract
