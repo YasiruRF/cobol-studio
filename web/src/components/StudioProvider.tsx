@@ -29,7 +29,7 @@ const EXAMPLE_COMPILE: CompileResult = { ok: true, program: fixtures.program, di
 const EXAMPLE_ORIGIN: Record<Action, "example" | "live"> = { compile: "example", run: "example", edgecase: "example" };
 const TOAST_MS = 5_000;
 
-function describeFailure(what: string, err: unknown): [string, ToastTone] {
+export function describeFailure(what: string, err: unknown): [string, ToastTone] {
   if (!(err instanceof ApiCallError)) return [`${what} failed: the API can't be reached.`, "error"];
   // 404/501 mean the route isn't built yet. Other statuses carry a contract ApiError message, unless the
   // request never got an answer (the dev proxy timed out or the API is down).
@@ -169,20 +169,24 @@ function useStudioState(samples: Sample[]) {
     setRawStep(Math.max(last, 0));
   }
 
+  /** The AI routes ground themselves in the compiled program, so make sure the backend has seen it. */
+  async function ensureCompiled(s: Sample): Promise<string> {
+    let compiled = compileResult;
+    if (origin.compile !== "live") {
+      compiled = await api.compile({ source: s.source });
+      setCompileResult(compiled);
+      setOrigin((o) => ({ ...o, compile: "live" }));
+    }
+    return compiled.program?.program_id ?? s.source.main.replace(/\.[^.]+$/, "").toUpperCase();
+  }
+
   /** Ask Gemini to explain one discrepancy of the live run. The verdict itself never comes from AI. */
   async function explain(d: Discrepancy) {
     if (!sample || explaining) return;
     if (origin.edgecase !== "live") return notify("Run EDGECASE first to explain a live discrepancy.", "warn");
     setExplaining(d.id);
     try {
-      // The explainer grounds itself in the compiled program, so make sure the backend has seen it.
-      let compiled = compileResult;
-      if (origin.compile !== "live") {
-        compiled = await api.compile({ source: sample.source });
-        setCompileResult(compiled);
-        setOrigin((o) => ({ ...o, compile: "live" }));
-      }
-      const programId = compiled.program?.program_id ?? sample.source.main.replace(/\.[^.]+$/, "").toUpperCase();
+      const programId = await ensureCompiled(sample);
       setExplanation(
         await api.explain({ target_kind: "discrepancy", target_id: d.id, program_id: programId, run_id: edgecaseRun.run_id }),
       );
@@ -224,6 +228,7 @@ function useStudioState(samples: Sample[]) {
     rerunSuite,
     selected,
     drillDown,
+    ensureCompiled,
     origin,
     step,
     setStep: (s: number) => setRawStep(clampStep(s)),

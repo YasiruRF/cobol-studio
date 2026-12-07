@@ -10,7 +10,7 @@ const AGENT_LABEL: Record<Explanation["agent"], string> = {
   failure_analyst: "Failure Analyst",
 };
 
-function CitationLink({ citation }: { citation: Citation }) {
+export function CitationLink({ citation }: { citation: Citation }) {
   const { setFocus, setStep } = useStudio();
   const base = "rounded px-1 font-mono text-2xs tabular-nums";
 
