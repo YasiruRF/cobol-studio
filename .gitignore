@@ -25,6 +25,7 @@ next-env.d.ts
 
 # runtime artefacts
 runs/
+.ai_cache/
 *.so
 *.o
 /samples/**/bin/

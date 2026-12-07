@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from cobolstudio.contracts.edgecase import (
     CaseResult,
@@ -91,7 +91,7 @@ def classify(
         act = Decimal(actual)
     except InvalidOperation:
         return "FORMAT", f"non-numeric outputs differ ({expected!r} vs {actual!r})"
-    if (exp < 0) != (act < 0):
+    if exp != 0 and act != 0 and (exp < 0) != (act < 0):
         return "SIGN", f"sign differs: reference {expected}, candidate {actual}"
 
     pic = field.pic if field is not None else None
@@ -99,12 +99,13 @@ def classify(
         return "FORMAT", f"values differ ({expected} vs {actual})"
 
     quantum = Decimal(10) ** -pic.scale
-    if _truncated(act, pic.digits, pic.scale) == exp and act != exp:
-        return "TRUNCATION", f"high-order digits of {actual} were dropped to fit {pic.raw}; kept {expected}"
-    if _truncated(exp, pic.digits, pic.scale) == act and exp != act:
-        return "TRUNCATION", f"high-order digits of {expected} were dropped to fit {pic.raw}; kept {actual}"
-
     maximum = (Decimal(10) ** pic.digits - 1) / (Decimal(10) ** pic.scale)
+    if abs(act) > maximum and _truncated(act, pic.digits, pic.scale) == exp:
+        detail = f"high-order digits of {actual} must be dropped to fit {pic.raw}; COBOL kept {expected}"
+        return "TRUNCATION", detail
+    if abs(exp) > maximum and _truncated(exp, pic.digits, pic.scale) == act:
+        detail = f"{expected} does not fit {pic.raw}; candidate dropped its high-order digits to {actual}"
+        return "TRUNCATION", detail
     if abs(exp) > maximum or abs(act) > maximum:
         return "OVERFLOW", f"value does not fit in {pic.raw} ({expected} vs {actual})"
     if abs(exp - act) == quantum:
@@ -112,7 +113,7 @@ def classify(
             "ROUNDING",
             f"off by one unit ({quantum}): reference {expected}, candidate {actual}",
         )
-    if exp.quantize(quantum) == act.quantize(quantum):
+    if exp.quantize(quantum, rounding=ROUND_DOWN) == act.quantize(quantum, rounding=ROUND_DOWN):
         return "PRECISION", f"same value at scale {pic.scale}, extra digits differ ({expected} vs {actual})"
     return "PRECISION", f"numeric values differ ({expected} vs {actual})"
 
@@ -140,7 +141,7 @@ def summarize(results: list[CaseResult]) -> RunSummary:
 
 def _truncated(value: Decimal, digits: int, scale: int) -> Decimal:
     factor = Decimal(10) ** scale
-    scaled = int((value * factor).to_integral_value())
+    scaled = int((value * factor).to_integral_value(rounding=ROUND_DOWN))
     sign = -1 if scaled < 0 else 1
     scaled = sign * (abs(scaled) % (10**digits))
     number = Decimal(scaled) / factor

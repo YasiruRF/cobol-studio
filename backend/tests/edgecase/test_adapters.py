@@ -1,12 +1,17 @@
 """Command and COBOL adapters (E-04)."""
 
+import json
 import subprocess
 import sys
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from cobolstudio.contracts.edgecase import AdapterSpec, CobolTarget, Mapping
 from cobolstudio.core.datamodel.store import store
+from cobolstudio.edgecase import adapters
+from cobolstudio.edgecase.__main__ import main
 from cobolstudio.edgecase.adapters import execute
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -70,6 +75,8 @@ def test_cobol_wrapper_uses_sandbox_flags() -> None:
     record = _zeros(mapping)
 
     def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if "cobc" in argv:
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
         seen["argv"] = argv
         seen["shell"] = kwargs.get("shell")
         payload = kwargs.get("input")
@@ -86,6 +93,7 @@ def test_cobol_wrapper_uses_sandbox_flags() -> None:
             output_record="LOAN-OUT",
         ),
     )
+    adapters._compiled.clear()
     result = execute(spec, mapping, {"balance": "9.00", "rate": "0.125", "days_late": "0"}, runner=fake)
     argv = seen["argv"]
     assert isinstance(argv, list)
@@ -96,3 +104,71 @@ def test_cobol_wrapper_uses_sandbox_flags() -> None:
     assert result.status == "ok"
     assert result.outputs is not None
     assert result.outputs["interest"] == "0.00"
+
+
+def test_cobol_compiles_once_per_source() -> None:
+    mapping = _mapping()
+    record = _zeros(mapping)
+    compiles: list[list[str]] = []
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if "cobc" in argv:
+            compiles.append(argv)
+            mount = next(arg for arg in argv if arg.endswith(":/out"))
+            (Path(mount.removesuffix(":/out")) / "prog").write_bytes(b"")
+        return subprocess.CompletedProcess(argv, 0, record, b"")
+
+    spec = AdapterSpec(
+        name="LOANCALC (COBOL)",
+        kind="cobol",
+        cobol=CobolTarget(
+            program="samples/loancalc/LOANCALC.cbl",
+            input_record="LOAN-IN",
+            output_record="LOAN-OUT",
+        ),
+    )
+    adapters._compiled.clear()
+    for _ in range(3):
+        assert (
+            execute(spec, mapping, {"balance": "1", "rate": "0", "days_late": "0"}, runner=fake).status
+            == "ok"
+        )
+    adapters._compiled.clear()
+    assert len(compiles) == 1
+
+
+def test_cobol_compile_error_is_a_crash() -> None:
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(argv, 1, b"", b"error: syntax")
+
+    spec = AdapterSpec(
+        name="broken",
+        kind="cobol",
+        cobol=CobolTarget(
+            program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+        ),
+    )
+    adapters._compiled.clear()
+    result = execute(spec, _mapping(), {"balance": "1"}, runner=fake)
+    assert result.status == "crash"
+    assert "syntax" in result.stderr
+
+
+def test_cli_runs_generator_by_default(capsys: pytest.CaptureFixture[str]) -> None:
+    loan = ROOT / "samples" / "loancalc"
+    code = main(
+        [
+            "--mapping",
+            str(loan / "mapping.json"),
+            "--reference",
+            sys.executable,
+            str(loan / "loancalc_fixed.py"),
+            "--candidate",
+            sys.executable,
+            str(loan / "loancalc.py"),
+        ]
+    )
+    summary = json.loads(capsys.readouterr().out)["summary"]
+    assert code == 1
+    assert summary["total"] > 50
+    assert summary["by_class"]["ROUNDING"] > 0

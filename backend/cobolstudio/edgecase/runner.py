@@ -13,28 +13,6 @@ from .generator import generate
 from .lint import lint
 
 
-def demo_probe_cases() -> list[TestCase]:
-    """Three LOANCALC inputs that separate rounding, truncation and sign."""
-    rows = (
-        ("probe-round", "round-half", "9.00", "9.00 * 0.125 lands on 1.125"),
-        ("probe-trunc", "max+1", "99999.99", "sum does not fit PIC S9(5)V99"),
-        ("probe-sign", "neg-min", "-9.00", "negative balance"),
-    )
-    cases: list[TestCase] = []
-    for case_id, rule, balance, description in rows:
-        cases.append(
-            TestCase(
-                id=case_id,
-                origin="manual",
-                rule=rule,
-                description=description,
-                target_field="balance",
-                inputs={"balance": balance, "rate": "0.125", "days_late": "0"},
-            )
-        )
-    return cases
-
-
 def run(
     reference: AdapterSpec,
     candidate: AdapterSpec,
