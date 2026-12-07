@@ -3,6 +3,8 @@
 Expected stdout in these tests was produced by GnuCOBOL (cobolstudio/gnucobol image).
 """
 
+from datetime import datetime
+
 import pytest
 
 from cobolstudio.contracts.api import SourceBundle
@@ -248,3 +250,30 @@ def test_loancalc_matches_gnucobol_and_traces_comp3_bytes(record_hex: str, expec
     Trace.model_validate_json(trace.model_dump_json())
     change = next(c for event in trace.events for c in event.changes if c.name == "NEW-BALANCE")
     assert change.after_hex == expected_hex[-8:]
+
+
+def test_para_end_event_names_the_paragraph_that_ended() -> None:
+    program = _compile(
+        """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P.
+       PROCEDURE DIVISION.
+       MAIN.
+           PERFORM SUB
+           STOP RUN.
+       SUB.
+           DISPLAY 'S'.
+"""
+    )
+
+    trace = run(program)
+
+    para_end = next(event for event in trace.events if event.op == "PARA_END")
+    assert (para_end.para, para_end.block) == ("SUB", "SUB.b0")
+
+
+def test_accept_date_uses_a_fixed_clock() -> None:
+    data = "01 D PIC 9(6).\n01 T PIC 9(6)."
+    procedure = "    ACCEPT D FROM DATE\n    ACCEPT T FROM TIME\n    DISPLAY D ' ' T"
+    assert _stdout(data, procedure) == "260101 000000\n"
+    trace = run(_compile(_program(data, procedure)), now=datetime(2026, 12, 10, 23, 59, 1))
+    assert trace.outcome.stdout == "261210 235901\n"

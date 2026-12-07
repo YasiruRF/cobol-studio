@@ -93,16 +93,26 @@ class _RuntimeFault(Exception):
         self.src = src
 
 
-def run(program: Program, stdin: list[str] | None = None, step_limit: int = 100_000) -> Trace:
+# ACCEPT FROM DATE/TIME reads this unless the caller passes ``now``, so traces are reproducible.
+DEFAULT_CLOCK = datetime(2026, 1, 1)
+
+
+def run(
+    program: Program,
+    stdin: list[str] | None = None,
+    step_limit: int = 100_000,
+    now: datetime = DEFAULT_CLOCK,
+) -> Trace:
     """Execute ``program`` and return a contract-validated instruction trace."""
     if step_limit < 1:
         raise ValueError("step_limit must be at least 1")
-    machine = _Machine(program, stdin or [], step_limit)
+    machine = _Machine(program, stdin or [], step_limit, now)
     return machine.run()
 
 
 class _Machine:
-    def __init__(self, program: Program, stdin: list[str], step_limit: int) -> None:
+    def __init__(self, program: Program, stdin: list[str], step_limit: int, now: datetime) -> None:
+        self.now = now
         self.program = program
         self.stdin = iter(stdin)
         self.step_limit = step_limit
@@ -160,6 +170,7 @@ class _Machine:
                     error = RuntimeErr(code="CS4001", message=f"step limit ({self.step_limit}) exceeded")
                     break
                 src = getattr(terminator, "src", None)
+                ended_paragraph = paragraph
                 branch_taken = None
                 branch_size_error = False
                 if isinstance(terminator, Jump):
@@ -185,7 +196,7 @@ class _Machine:
                     self._event(paragraph, block, -1, terminator.kind, src)
                     break
                 self._event(
-                    paragraph,
+                    ended_paragraph,
                     current.id,
                     -1,
                     terminator.op,
@@ -613,7 +624,7 @@ class _Machine:
 
     def _accept(self, instr: Accept, src: SrcLoc | None) -> Value:
         if instr.source != "SYSIN":
-            now = datetime.now()
+            now = self.now
             values = {
                 "DATE": now.strftime("%y%m%d"),
                 "TIME": now.strftime("%H%M%S"),
