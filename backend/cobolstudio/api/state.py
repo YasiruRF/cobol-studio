@@ -35,12 +35,20 @@ class Workspace:
             store.popitem(last=False)
 
     def register_program(
-        self, program: Program, sources: dict[str, str], diagnostics: list[Diagnostic] | None = None
+        self,
+        program: Program | None,
+        sources: dict[str, str],
+        diagnostics: list[Diagnostic] | None = None,
+        program_id: str | None = None,
     ) -> None:
+        """Register a compile. A failed compile has no IR: pass program=None and a program_id."""
+        key = program.program_id if program is not None else program_id
+        if key is None:
+            raise ValueError("program_id is required when program is None")
         ctx = GroundingContext(sources=dict(sources), program=program, diagnostics=list(diagnostics or []))
         with self._lock:
-            self._programs[program.program_id] = ctx
-            self._programs.move_to_end(program.program_id)
+            self._programs[key] = ctx
+            self._programs.move_to_end(key)
             self._trim(self._programs)
 
     def add_trace(self, trace_id: str, trace: Trace) -> None:

@@ -223,3 +223,26 @@ def test_core_routes_answer_501_until_core_lands(setup, path, payload):
     client, _ = setup
     res = client.post(path, json=payload)
     assert res.status_code == 501 and res.json()["code"] == "NOT_IMPLEMENTED"
+
+
+BROKEN = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. BROKEN.
+       PROCEDURE DIVISION.
+           MOVE 1 TO NOPE.
+           STOP RUN.
+"""
+
+
+def test_error_from_failed_compile_can_be_explained(setup):
+    client, holder = setup
+    res = client.post(
+        "/api/compile", json={"source": {"main": "broken.cbl", "files": {"broken.cbl": BROKEN}}}
+    )
+    assert res.status_code == 200 and res.json()["ok"] is False
+    code = next(d["code"] for d in res.json()["diagnostics"] if d["severity"] == "error")
+    holder["client"] = FakeClient(explanation_reply())
+    res = client.post(
+        "/api/ai/explain", json=body(target_kind="diagnostic", target_id=code, program_id="BROKEN")
+    )
+    assert res.status_code == 200, res.json()
+    assert Explanation.model_validate(res.json()).target_id == code

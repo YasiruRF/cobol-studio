@@ -9,6 +9,8 @@ replace the body of the matching function with the call and register results in 
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+
 from fastapi import APIRouter
 
 from cobolstudio.contracts.api import (
@@ -18,17 +20,11 @@ from cobolstudio.contracts.api import (
     LayoutResponse,
     RunRequest,
     RunResponse,
-    SourceBundle,
 )
 from cobolstudio.contracts.common import Diagnostic
 from cobolstudio.contracts.edgecase import EdgecaseRun
 from cobolstudio.contracts.ir import CompileResult
-from cobolstudio.contracts.layout import RecordLayout
-from cobolstudio.core.compiler import compile_bundle
-from cobolstudio.core.lexer import tokenize
-from cobolstudio.core.parser import parse
-from cobolstudio.core.preprocess import preprocess
-from cobolstudio.core.semantic import analyze
+from cobolstudio.core.compiler import compile_bundle, record_layouts
 
 from .errors import ApiException
 from .routes_ai import Space
@@ -44,9 +40,14 @@ def _not_ready(what: str, task: str) -> ApiException:
 
 @router.post("/compile", response_model=CompileResult)
 def compile_source(req: CompileRequest, space: Space) -> CompileResult:
+    """Register every compile, failed ones too, so /api/ai/explain can explain error diagnostics.
+
+    A failed compile has no IR and so no PROGRAM-ID: it is registered under the main file's stem
+    (LOANCALC.cbl -> LOANCALC), which is the PROGRAM-ID by convention.
+    """
     result = compile_bundle(req.source)
-    if result.ok and result.program is not None:
-        space.register_program(result.program, req.source.files, result.diagnostics)
+    stem = PurePosixPath(req.source.main).stem.upper()
+    space.register_program(result.program, req.source.files, result.diagnostics, program_id=stem)
     return result
 
 
@@ -57,7 +58,7 @@ def run_program(req: RunRequest) -> RunResponse:
 
 @router.post("/layout", response_model=LayoutResponse)
 def layout(req: LayoutRequest) -> LayoutResponse:
-    records, diagnostics = _record_layouts(req.source)
+    records, diagnostics = record_layouts(req.source)
     if records is None:
         return LayoutResponse(diagnostics=diagnostics)
     wanted = req.record.upper()
@@ -77,22 +78,3 @@ def layout(req: LayoutRequest) -> LayoutResponse:
 @router.post("/edgecase/run", response_model=EdgecaseRun)
 def edgecase_run(req: EdgecaseRunRequest) -> EdgecaseRun:
     raise _not_ready("edgecase run", "E-05")
-
-
-def _record_layouts(bundle: SourceBundle) -> tuple[list[RecordLayout] | None, list[Diagnostic]]:
-    """Run the compiler front end up to the Data Division layout.
-
-    Returns (None, diagnostics) when the source does not parse or the layout itself has errors.
-    Procedure Division errors do not block the layout, but their diagnostics are returned.
-    """
-    pre = preprocess(bundle)
-    lexed = tokenize(pre.lines)
-    parsed = parse(lexed.tokens)
-    diagnostics = [*pre.diagnostics, *lexed.diagnostics, *parsed.diagnostics]
-    if parsed.program is None or any(d.severity == "error" for d in diagnostics):
-        return None, diagnostics
-    checked = analyze(parsed.program)
-    diagnostics += checked.diagnostics
-    if not checked.layout.ok:
-        return None, diagnostics
-    return checked.layout.records, diagnostics

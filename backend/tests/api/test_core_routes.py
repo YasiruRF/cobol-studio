@@ -50,7 +50,7 @@ def test_compile_returns_ir_and_registers_program(client):
     assert ctx.program == result.program
 
 
-def test_compile_error_is_200_with_diagnostics_and_not_registered(client):
+def test_compile_error_is_200_and_registered_without_ir(client):
     bad = (
         "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. BAD.\n"
         "       PROCEDURE DIVISION.\n           MOVE.\n"
@@ -60,8 +60,8 @@ def test_compile_error_is_200_with_diagnostics_and_not_registered(client):
     result = CompileResult.model_validate(res.json())
     assert not result.ok and result.program is None
     assert any(d.severity == "error" for d in result.diagnostics)
-    with pytest.raises(LookupError):
-        app.state.workspace.context("BAD")
+    ctx = app.state.workspace.context("BAD")  # registered so its errors can be explained
+    assert ctx.program is None and ctx.diagnostics == result.diagnostics
 
 
 def test_layout_returns_record_case_insensitively(client):
