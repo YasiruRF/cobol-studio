@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cobolstudio.ai.config import AiConfig
-from cobolstudio.api import routes_ai
+from cobolstudio.api import guard, routes_ai, routes_core
 from cobolstudio.api.app import app
 from cobolstudio.api.state import Workspace
 from cobolstudio.contracts.edgecase import EdgecaseRun
@@ -129,8 +129,38 @@ def test_ai_cases_run_through_the_comparator(setup):
     assert any(r.case_id == "ai-1" for r in run.results)
 
 
-def test_ai_cases_without_model_or_cache_answer_503(setup):
+def test_ai_failure_falls_back_to_boundary_cases(setup):
     client, holder, _ = setup
     holder["config"] = AiConfig(model="fake", cache_dir=holder["config"].cache_dir, use_cache_only=True)
     res = client.post("/api/edgecase/run", json=body(command(FIXED), command(BUGGY), include_ai_cases=True))
-    assert res.status_code == 503 and res.json()["code"] == "AI_CACHE_MISS"
+    assert res.status_code == 200, res.text
+    run = EdgecaseRun.model_validate(res.json())
+    assert len(run.cases) == 30 and all(c.origin != "ai_suggested" for c in run.cases)
+
+
+def test_ai_case_matching_a_boundary_case_runs_once(setup):
+    client, holder, _ = setup
+    first = client.post("/api/edgecase/run", json=body(command(FIXED), command(BUGGY), max_cases=3)).json()
+    dup = first["cases"][0]["inputs"]
+    holder["client"] = FakeClient(json.dumps({"cases": [{"rule": "dup", "inputs": dup}]}))
+    res = client.post(
+        "/api/edgecase/run", json=body(command(FIXED), command(BUGGY), include_ai_cases=True, max_cases=3)
+    )
+    run = EdgecaseRun.model_validate(res.json())
+    keys = [tuple(sorted((k, str(v)) for k, v in c.inputs.items())) for c in run.cases]
+    assert len(keys) == len(set(keys)) == 3
+
+
+def test_run_over_budget_answers_504(setup, monkeypatch):
+    client, _, _ = setup
+    monkeypatch.setattr(routes_core, "RUN_BUDGET_S", -1)
+    res = client.post("/api/edgecase/run", json=body(command(FIXED), command(BUGGY)))
+    assert res.status_code == 504 and res.json()["code"] == "EDGECASE_TIMEOUT"
+
+
+def test_symlink_under_samples_pointing_outside_is_refused(tmp_path, monkeypatch):
+    (tmp_path / "samples").mkdir()
+    (tmp_path / "secret.py").write_text("")
+    (tmp_path / "samples" / "run.py").symlink_to(tmp_path / "secret.py")
+    monkeypatch.setattr(guard, "REPO", tmp_path)
+    assert not guard._in_samples("samples/run.py")

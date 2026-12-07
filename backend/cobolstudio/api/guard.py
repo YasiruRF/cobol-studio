@@ -35,6 +35,7 @@ def _in_samples(raw: str) -> bool:
         and ".." not in path.parts
         and len(path.parts) >= 2
         and path.parts[0] == SAMPLES
+        and (REPO / path).resolve().is_relative_to((REPO / SAMPLES).resolve())
     )
 
 
