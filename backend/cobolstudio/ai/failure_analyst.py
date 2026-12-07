@@ -114,7 +114,7 @@ class FailureAnalyst(CodeAnalyst):
             prompt = "\n\n".join(
                 [
                     f"Propose up to {max_cases} edge cases.",
-                    json_block("Input fields (json_path -> type)", input_types),
+                    json_block("Input fields (json_path: type)", input_types),
                     json_block("Discrepancies found so far", found),
                     "## Source\n" + source_block(ctx),
                 ]

@@ -229,7 +229,7 @@ def test_discrepancy_values_reach_the_prompt_wrapped(ctx):
     FailureAnalyst(client, CFG).propose_cases(ctx)
     prompt = client.calls[0]["prompt"]
     assert prompt.split("## Discrepancies found so far\n", 1)[1].startswith(UNTRUSTED_NOTICE)
-    assert prompt.split("## Input fields (json_path -> type)\n", 1)[1].startswith(UNTRUSTED_NOTICE)
+    assert prompt.split("## Input fields (json_path: type)\n", 1)[1].startswith(UNTRUSTED_NOTICE)
 
 
 def test_boolean_inputs_must_be_true_or_false():
