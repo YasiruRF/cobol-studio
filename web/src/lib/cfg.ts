@@ -84,3 +84,21 @@ export function dataFlow(program: Program): FieldFlow[] {
     .map((f) => ({ id: f.id, name: f.name, reads: [...(flow.get(f.id)?.reads ?? [])], writes: [...(flow.get(f.id)?.writes ?? [])] }))
     .filter((f) => f.reads.length || f.writes.length);
 }
+
+/** The same graph one level up: one node per paragraph, edges between paragraphs only. */
+export function paragraphCfg(cfg: { blocks: CfgBlock[]; edges: CfgEdge[] }) {
+  const paraOf = new Map(cfg.blocks.map((b) => [b.id, b.para]));
+  const blocks: CfgBlock[] = [];
+  for (const b of cfg.blocks) {
+    if (b.row !== 0) continue; // a paragraph's entry block is listed first
+    const count = cfg.blocks.filter((x) => x.para === b.para).length;
+    blocks.push({ id: b.para, para: b.para, ops: [`${count} ${count === 1 ? "block" : "blocks"}`], col: b.col, row: 0, line: b.line });
+  }
+  const edges = new Map<string, CfgEdge>();
+  for (const e of cfg.edges) {
+    const source = paraOf.get(e.source) ?? e.source;
+    const target = paraOf.get(e.target) ?? e.target;
+    if (source !== target) edges.set(`${source}->${target}:${e.kind}`, { ...e, id: `${source}->${target}:${e.kind}`, source, target });
+  }
+  return { blocks, edges: [...edges.values()], paraOf };
+}

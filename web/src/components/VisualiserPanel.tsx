@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { OriginBadge, Panel } from "@/components/Panel";
 import { RuleCatalogue } from "@/components/RuleCatalogue";
 import { useStudio } from "@/components/StudioProvider";
-import { buildCfg, dataFlow, executedPath, type CfgEdge } from "@/lib/cfg";
+import { buildCfg, dataFlow, executedPath, paragraphCfg, type CfgEdge } from "@/lib/cfg";
 import type { Program } from "@/types/contracts";
 
 const TABS = ["Flow", "Data", "Rules"] as const;
@@ -31,9 +31,19 @@ const EDGE_LABEL: Partial<Record<CfgEdge["kind"], string>> = { true: "true", fal
 
 function FlowGraph({ program }: { program: Program }) {
   const { trace, step, setFocus } = useStudio();
-  const cfg = useMemo(() => buildCfg(program), [program]);
-  const path = useMemo(() => executedPath(trace), [trace]);
-  const current = trace.events?.[step]?.block;
+  const [level, setLevel] = useState<"block" | "paragraph">("block");
+  const blockCfg = useMemo(() => buildCfg(program), [program]);
+  const blockPath = useMemo(() => executedPath(trace), [trace]);
+  // Paragraph view: the same graph and trace path, with every block id replaced by its paragraph.
+  const paras = useMemo(() => paragraphCfg(blockCfg), [blockCfg]);
+  const up = (id: string) => (level === "paragraph" ? (paras.paraOf.get(id) ?? id) : id);
+  const cfg = level === "paragraph" ? paras : blockCfg;
+  const path = {
+    blocks: new Set([...blockPath.blocks].map(up)),
+    moves: new Set([...blockPath.moves].map((m) => m.split("->").map(up).join("->"))),
+  };
+  const currentBlock = trace.events?.[step]?.block;
+  const current = currentBlock ? up(currentBlock) : undefined;
 
   const nodes: Node[] = cfg.blocks.map((b) => {
     const ran = path.blocks.has(b.id);
@@ -80,14 +90,27 @@ function FlowGraph({ program }: { program: Program }) {
   });
 
   return (
-    <div className="h-full min-h-56 rounded border border-line">
+    <div className="relative h-full min-h-56 rounded border border-line">
+      <div role="group" aria-label="Graph level" className="absolute left-2 top-2 z-10 flex gap-1 text-2xs">
+        {(["paragraph", "block"] as const).map((l) => (
+          <button
+            key={l}
+            type="button"
+            aria-pressed={level === l}
+            onClick={() => setLevel(l)}
+            className={`rounded px-1.5 py-0.5 ${level === l ? "bg-surface-raised text-fg-strong" : "text-fg-muted hover:text-fg"}`}
+          >
+            {l === "paragraph" ? "Paragraphs" : "Basic blocks"}
+          </button>
+        ))}
+      </div>
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        key={level}
         fitView
         nodesDraggable={false}
         nodesConnectable={false}
-        proOptions={{ hideAttribution: true }}
         onNodeClick={(_, n) => {
           const line = n.data.line as number | null;
           if (line) setFocus({ file: program.source_files[0] ?? "", line, col: 1 });
