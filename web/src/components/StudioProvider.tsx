@@ -8,6 +8,7 @@ import { buildSuite, checkSuite, downloadJson, type SuiteCheck } from "@/lib/reg
 import type { Sample } from "@/lib/samples";
 import type {
   CompileResult,
+  Diagnostic,
   Discrepancy,
   EdgecaseRun,
   Explanation,
@@ -47,6 +48,9 @@ function mappedLeaf(sample: Sample | null, jsonPath: string): string | null {
 
 function useStudioState(samples: Sample[]) {
   const [sampleId, setSampleId] = useState(samples[0]?.id ?? null);
+  /** Editor changes on top of the sample's files, and whether they changed since the last compile. */
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [dirty, setDirty] = useState(false);
   const [compileResult, setCompileResult] = useState(EXAMPLE_COMPILE);
   const [trace, setTrace] = useState<Trace>(fixtures.trace);
   const [edgecaseRun, setEdgecaseRun] = useState<EdgecaseRun>(fixtures.edgecaseRun);
@@ -68,6 +72,7 @@ function useStudioState(samples: Sample[]) {
   const nextToastId = useRef(1);
 
   const sample = samples.find((s) => s.id === sampleId) ?? null;
+  const source = sample && { ...sample.source, files: { ...sample.source.files, ...edits } };
   const lastStep = Math.max((trace.events?.length ?? 0) - 1, 0);
   const clampStep = (s: number) => Math.min(Math.max(s, 0), lastStep);
 
@@ -84,16 +89,17 @@ function useStudioState(samples: Sample[]) {
 
   async function runAction(action: Action) {
     if (busy) return;
-    if (!sample) return notify("Pick a sample first.", "warn");
+    if (!sample || !source) return notify("Pick a sample first.", "warn");
     if (action === "edgecase" && !sample.edgecase) {
       return notify(`${sample.id} has no EDGECASE mapping. Showing the example run.`, "warn");
     }
     setBusy(action);
     try {
       if (action === "compile") {
-        setCompileResult(await api.compile({ source: sample.source }));
+        setCompileResult(await api.compile({ source }));
+        setDirty(false);
       } else if (action === "run") {
-        setTrace((await api.run({ source: sample.source })).trace);
+        setTrace((await api.run({ source })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
         const { matched, total } = (await fetchEdgecase(sample.edgecase)).summary;
@@ -170,14 +176,17 @@ function useStudioState(samples: Sample[]) {
   }
 
   /** The AI routes ground themselves in the compiled program, so make sure the backend has seen it. */
-  async function ensureCompiled(s: Sample): Promise<string> {
+  async function ensureCompiled(): Promise<string> {
+    if (!source) throw new Error("no sample selected");
     let compiled = compileResult;
-    if (origin.compile !== "live") {
-      compiled = await api.compile({ source: s.source });
+    if (origin.compile !== "live" || dirty) {
+      compiled = await api.compile({ source });
       setCompileResult(compiled);
+      setDirty(false);
       setOrigin((o) => ({ ...o, compile: "live" }));
     }
-    return compiled.program?.program_id ?? s.source.main.replace(/\.[^.]+$/, "").toUpperCase();
+    // A failed compile is registered under the main file's stem (backend routes_core.compile_source).
+    return compiled.program?.program_id ?? source.main.replace(/\.[^.]+$/, "").toUpperCase();
   }
 
   /** Ask Gemini to explain one discrepancy of the live run. The verdict itself never comes from AI. */
@@ -186,7 +195,7 @@ function useStudioState(samples: Sample[]) {
     if (origin.edgecase !== "live") return notify("Run EDGECASE first to explain a live discrepancy.", "warn");
     setExplaining(d.id);
     try {
-      const programId = await ensureCompiled(sample);
+      const programId = await ensureCompiled();
       setExplanation(
         await api.explain({ target_kind: "discrepancy", target_id: d.id, program_id: programId, run_id: edgecaseRun.run_id }),
       );
@@ -197,9 +206,31 @@ function useStudioState(samples: Sample[]) {
     }
   }
 
+  /** Ask Gemini what a compiler diagnostic means and how to fix it (target id CODE:line). */
+  async function explainDiagnostic(d: Diagnostic) {
+    if (!sample || explaining) return;
+    if (origin.compile !== "live") return notify("Compile first to explain a live diagnostic.", "warn");
+    const id = d.src ? `${d.code}:${d.src.line}` : d.code;
+    setExplaining(id);
+    try {
+      setExplanation(await api.explain({ target_kind: "diagnostic", target_id: id, program_id: await ensureCompiled() }));
+    } catch (err) {
+      notify(...describeFailure("Gemini explanation", err));
+    } finally {
+      setExplaining(null);
+    }
+  }
+
+  function setFileText(file: string, text: string) {
+    setEdits((e) => ({ ...e, [file]: text }));
+    setDirty(true);
+  }
+
   function selectSample(id: string) {
     // Results belong to the previous program: drop back to example data until the new one is compiled/run.
     setSampleId(id);
+    setEdits({});
+    setDirty(false);
     setCompileResult(EXAMPLE_COMPILE);
     setTrace(fixtures.trace);
     setEdgecaseRun(fixtures.edgecaseRun);
@@ -215,6 +246,9 @@ function useStudioState(samples: Sample[]) {
   return {
     samples,
     sample,
+    source,
+    setFileText,
+    dirty,
     selectSample,
     compileResult,
     trace,
@@ -222,6 +256,7 @@ function useStudioState(samples: Sample[]) {
     explanation,
     explain,
     explaining,
+    explainDiagnostic,
     suite,
     suiteCheck,
     saveRegression,

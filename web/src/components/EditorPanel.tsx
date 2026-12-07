@@ -1,93 +1,175 @@
 "use client";
-// Placeholder source view (W-02 swaps the text for Monaco and keeps this behaviour):
-// gutter arrow on the line the Simulator is at, wavy underlines + gutter marks on diagnostic lines.
+// Monaco COBOL editor (W-02): syntax highlighting, squiggles from CompileResult.diagnostics, the line the
+// Simulator is at, and jumps to diagnostic / citation lines. Edits feed the next Compile and Run.
+// Monaco loads from its CDN; until it has loaded (or if it can't), the plain read-only view shows instead.
+import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
+import { useEffect, useRef, useState } from "react";
+import { ExplanationCard } from "@/components/ExplanationCard";
 import { Icon } from "@/components/Icon";
 import { OriginBadge, Panel } from "@/components/Panel";
 import { useStudio } from "@/components/StudioProvider";
+import { COBOL_THEME, registerCobol } from "@/lib/cobol-language";
 import type { Diagnostic } from "@/types/contracts";
 
-const SEVERITY_RANK: Record<Diagnostic["severity"], number> = { error: 3, warning: 2, info: 1 };
-const UNDERLINE: Record<Diagnostic["severity"], string> = {
-  error: "decoration-danger",
-  warning: "decoration-warn",
-  info: "decoration-accent",
-};
+type CodeEditor = Parameters<OnMount>[0];
+
+const NO_DIAGNOSTICS: Diagnostic[] = [];
 const MARK: Record<Diagnostic["severity"], string> = { error: "bg-danger", warning: "bg-warn", info: "bg-accent" };
 
+/** Read-only fallback while Monaco loads. */
+function PlainSource({ text, runLine }: { text: string; runLine: number | null }) {
+  return (
+    <pre className="h-full overflow-auto font-mono text-xs leading-5">
+      {text.split("\n").map((line, i) => (
+        <div key={i} className={`flex ${runLine === i + 1 ? "bg-warn/10" : ""}`}>
+          <span className="w-10 shrink-0 select-none pr-3 text-right text-fg-muted tabular-nums">{i + 1}</span>
+          <span className="whitespace-pre">{line}</span>
+        </div>
+      ))}
+    </pre>
+  );
+}
+
 export function EditorPanel() {
-  const { sample, focus, setFocus, trace, step, compileResult, origin } = useStudio();
-  const main = sample?.source.main;
-  const source = sample && main ? sample.source.files[main] ?? "" : "";
+  const { sample, source, setFileText, dirty, focus, setFocus, trace, step, compileResult, origin, explanation, explaining, explainDiagnostic } =
+    useStudio();
+  const editorRef = useRef<CodeEditor | null>(null);
+  const monacoRef = useRef<Monaco | null>(null);
+  const decorations = useRef<ReturnType<CodeEditor["createDecorationsCollection"]> | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const main = source?.main;
+  const text = source && main ? (source.files[main] ?? "") : "";
   const current = trace.events?.[step]?.src;
   const runLine = current && current.file === main ? current.line : null;
   const focusLine = focus && focus.file === main ? focus.line : null;
-  const diagnostics = compileResult.diagnostics ?? [];
+  const diagnostics = compileResult.diagnostics ?? NO_DIAGNOSTICS;
+  const explained = explanation?.target_kind === "diagnostic" ? explanation : null;
 
-  // Worst diagnostic per line in this file.
-  const byLine = new Map<number, Diagnostic>();
-  for (const d of diagnostics) {
-    if (!d.src || d.src.file !== main) continue;
-    const prev = byLine.get(d.src.line);
-    if (!prev || SEVERITY_RANK[d.severity] > SEVERITY_RANK[prev.severity]) byLine.set(d.src.line, d);
-  }
+  // Squiggles for this file's diagnostics.
+  useEffect(() => {
+    const model = editorRef.current?.getModel();
+    const monaco = monacoRef.current;
+    if (!mounted || !model || !monaco) return;
+    const severity = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info };
+    monaco.editor.setModelMarkers(
+      model,
+      "cobolstudio",
+      diagnostics
+        .filter((d) => d.src && d.src.file === main)
+        .map((d) => {
+          const line = Math.min(d.src!.line, model.getLineCount());
+          return {
+            severity: severity[d.severity],
+            message: `${d.code}: ${d.message}${d.hint ? `\n${d.hint}` : ""}`,
+            startLineNumber: line,
+            startColumn: d.src!.col ?? 1,
+            endLineNumber: line,
+            endColumn: model.getLineMaxColumn(line),
+          };
+        }),
+    );
+  }, [mounted, diagnostics, main, sample?.id]);
+
+  // Simulator line and the last diagnostic / citation the user jumped to.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!mounted || !editor) return;
+    const whole = (line: number, className: string, linesDecorationsClassName?: string) => ({
+      range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
+      options: { isWholeLine: true, className, linesDecorationsClassName },
+    });
+    decorations.current ??= editor.createDecorationsCollection();
+    decorations.current.set([
+      ...(runLine ? [whole(runLine, "cs-run-line", "cs-run-gutter")] : []),
+      ...(focusLine && focusLine !== runLine ? [whole(focusLine, "cs-focus-line")] : []),
+    ]);
+    const reveal = focusLine ?? runLine;
+    if (reveal) editor.revealLineInCenterIfOutsideViewport(reveal);
+  }, [mounted, runLine, focusLine, sample?.id]);
 
   return (
-    <Panel title={main ?? "Editor"} badge={<OriginBadge live={origin.compile === "live"} />}>
-      {sample ? (
-        <pre className="font-mono text-xs leading-5">
-          {source.split("\n").map((text, i) => {
-            const line = i + 1;
-            const diag = byLine.get(line);
-            const isRun = runLine === line;
-            return (
-              <div
-                key={i}
-                className={`flex ${isRun ? "bg-warn/10" : focusLine === line ? "bg-accent/20" : ""}`}
-                title={diag ? `${diag.code}: ${diag.message}` : undefined}
-              >
-                <span className="flex w-4 shrink-0 items-center justify-center" aria-hidden>
-                  {isRun ? (
-                    <Icon name="arrowRight" className="size-3 text-warn" />
-                  ) : diag ? (
-                    <span className={`size-1.5 rounded-full ${MARK[diag.severity]}`} />
-                  ) : null}
-                </span>
-                <span className="w-8 shrink-0 select-none pr-3 text-right text-fg-muted tabular-nums">{line}</span>
-                <span
-                  className={`whitespace-pre ${diag ? `underline decoration-wavy underline-offset-4 ${UNDERLINE[diag.severity]}` : ""}`}
-                >
-                  {text}
-                </span>
+    <Panel
+      title={main ? `${main}${dirty ? " •" : ""}` : "Editor"}
+      badge={<OriginBadge live={origin.compile === "live"} />}
+    >
+      {sample && main ? (
+        <div className="flex h-full flex-col">
+          <div className="min-h-40 flex-1 overflow-hidden rounded border border-line">
+            <Editor
+              path={sample.id}
+              value={text}
+              language="cobol"
+              theme={COBOL_THEME}
+              height="100%"
+              loading={<PlainSource text={text} runLine={runLine} />}
+              beforeMount={registerCobol}
+              onMount={(editor, monaco) => {
+                editorRef.current = editor;
+                monacoRef.current = monaco;
+                decorations.current = null;
+                setMounted(true);
+              }}
+              onChange={(v) => setFileText(main, v ?? "")}
+              options={{
+                fontFamily: "var(--font-code-mono), ui-monospace, monospace",
+                fontSize: 12,
+                lineHeight: 20,
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                automaticLayout: true,
+                renderLineHighlight: "none",
+                tabSize: 4,
+              }}
+            />
+          </div>
+
+          <div className="mt-2 max-h-48 shrink-0 overflow-auto border-t border-line pt-2">
+            {diagnostics.length === 0 ? (
+              <p className="text-xs text-fg-muted">No diagnostics</p>
+            ) : (
+              <ul className="space-y-0.5 text-xs">
+                {diagnostics.map((d, i) => {
+                  const id = d.src ? `${d.code}:${d.src.line}` : d.code;
+                  return (
+                    <li key={`${id}-${i}`} className="flex items-start gap-1">
+                      <button
+                        type="button"
+                        onClick={() => d.src && setFocus(d.src)}
+                        className="flex min-w-0 flex-1 items-start gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-raised"
+                      >
+                        <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${MARK[d.severity]}`} aria-hidden />
+                        <span className="font-mono text-fg-muted">{d.code}</span>
+                        <span className="flex-1">{d.message}</span>
+                        {d.src && <span className="font-mono text-fg-muted tabular-nums">{d.src.line}</span>}
+                      </button>
+                      {d.severity === "error" && (
+                        <button
+                          type="button"
+                          onClick={() => void explainDiagnostic(d)}
+                          disabled={explaining !== null}
+                          aria-busy={explaining === id}
+                          title="Ask Gemini what this error means and how to fix it"
+                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-2xs text-ai hover:bg-ai-surface disabled:opacity-50"
+                        >
+                          <Icon name="sparkle" className={`size-3 ${explaining === id ? "animate-pulse" : ""}`} />
+                          {explaining === id ? "Explaining…" : "Explain error"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {explained && (
+              <div className="mt-2">
+                <ExplanationCard explanation={explained} />
               </div>
-            );
-          })}
-        </pre>
+            )}
+          </div>
+        </div>
       ) : (
         <p className="text-fg-muted">Add a program under samples/ to load it here.</p>
       )}
-
-      <div className="mt-3 border-t border-line pt-2">
-        {diagnostics.length === 0 ? (
-          <p className="text-xs text-fg-muted">No diagnostics</p>
-        ) : (
-          <ul className="space-y-0.5 text-xs">
-            {diagnostics.map((d, i) => (
-              <li key={`${d.code}-${i}`}>
-                <button
-                  type="button"
-                  onClick={() => d.src && setFocus(d.src)}
-                  className="flex w-full items-start gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-raised"
-                >
-                  <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${MARK[d.severity]}`} aria-hidden />
-                  <span className="font-mono text-fg-muted">{d.code}</span>
-                  <span className="flex-1">{d.message}</span>
-                  {d.src && <span className="font-mono text-fg-muted tabular-nums">{d.src.line}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </Panel>
   );
 }
