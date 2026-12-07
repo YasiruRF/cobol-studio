@@ -30,7 +30,9 @@ export function SimulatorPanel() {
   const storage = storageAt(trace, fields, step);
   const stack = callStack(events, step);
   const changes = event?.changes ?? [];
-  const selectedId = pinned ?? changes[0]?.field ?? storage[0]?.field.id ?? null;
+  // A pinned field from another program or trace no longer exists: fall back to this step's change.
+  const pinnedHere = storage.some((st) => st.field.id === pinned) ? pinned : null;
+  const selectedId = pinnedHere ?? changes[0]?.field ?? storage[0]?.field.id ?? null;
   const selected = storage.find((s) => s.field.id === selectedId);
   const selectedChange = changes.find((c) => c.field === selectedId);
 
