@@ -11,6 +11,7 @@ Required by DevFest AI Kasthiram 2026 submission rules: list every AI tool used 
 | **Claude Code (Claude Sonnet 5.5)** | Member 4 area: `backend/cobolstudio/ai/` (grounding tools, citation verifier, response cache, Code Analyst, Failure Analyst, rule catalogue) and `backend/cobolstudio/api/` (AI routes, error model, body limit) with their tests | Member 4 reviewed every change; `ruff`, `pytest` (AI tests use a mocked model, no network), `make check`; behaviour checked against the contracts in `contracts/examples/` |
 | **Google Gemini API + ADK** *(runtime product)* | Code Analyst (paragraph/error explanations, business-rule proposals) and Failure Analyst (discrepancy root cause, edge-case suggestions) | Deterministic citation verifier (`verify.py`), Pydantic schema validation, and deterministic execution in EDGECASE |
 | **Cursor Grok** | Member 2 data model and EDGECASE (`D-01`, `D-02`, `E-01`..`E-06`) | Backend `pytest` and `ruff`. Loan results checked against `loancalc_fixed.py`. GnuCOBOL Docker was not running on this machine. |
+| **OpenAI Codex** | C-07 IR interpreter, trace emission, and interpreter tests | Backend Ruff; 219 core, EDGECASE, and contract tests; interpreter output matched the recorded GnuCOBOL control-flow fixture. Human review pending. |
 
 > Add a row or update entries in your PR whenever you use a new AI tool or assistant.
 
