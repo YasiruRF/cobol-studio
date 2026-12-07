@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 from .config import AiConfig
 
 APP_NAME = "cobolstudio"
+TIMEOUT_S = 60.0  # one agent turn, tool calls included
 
 
 class AiOutputError(RuntimeError):
@@ -39,19 +40,25 @@ class AdkModelClient:
         self._config = config
 
     def generate(self, *, agent: str, instruction: str, prompt: str, tools: list[Callable[..., Any]]) -> str:
-        self._config.require_api_key()
+        api_key = self._config.require_api_key()
         try:
-            return asyncio.run(self._run(agent, instruction, prompt, tools))
+            return asyncio.run(
+                asyncio.wait_for(self._run(api_key, agent, instruction, prompt, tools), TIMEOUT_S)
+            )
         except Exception as exc:
             raise AiUpstreamError(type(exc).__name__) from exc
 
-    async def _run(self, agent: str, instruction: str, prompt: str, tools: list[Callable[..., Any]]) -> str:
+    async def _run(
+        self, api_key: str, agent: str, instruction: str, prompt: str, tools: list[Callable[..., Any]]
+    ) -> str:
         from google.adk.agents import LlmAgent
+        from google.adk.models.google_llm import Gemini
         from google.adk.runners import InMemoryRunner
-        from google.genai import types
+        from google.genai import Client, types
 
-        # google-genai reads GEMINI_API_KEY itself; we never copy the key into another env var.
-        llm_agent = LlmAgent(name=agent, model=self._config.model, instruction=instruction, tools=tools)
+        # Pass our key explicitly: left to the env, google-genai prefers GOOGLE_API_KEY over GEMINI_API_KEY.
+        model = Gemini(model=self._config.model, client=Client(api_key=api_key))
+        llm_agent = LlmAgent(name=agent, model=model, instruction=instruction, tools=tools)
         runner = InMemoryRunner(agent=llm_agent, app_name=APP_NAME)
         session = await runner.session_service.create_session(app_name=APP_NAME, user_id="studio")
         message = types.Content(role="user", parts=[types.Part(text=prompt)])

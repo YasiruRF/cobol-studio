@@ -7,13 +7,13 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
-from cobolstudio.contracts.ai import BusinessRule, Citation, RuleCatalogue
+from cobolstudio.contracts.ai import BusinessRule, RuleCatalogue
 
 from .cache import ResponseCache, make_key
 from .code_analyst import CacheMissError
 from .config import AiConfig
 from .llm import ModelClient, generate_structured
-from .prompting import OUTPUT_RULES, json_block, source_block, sources_digest
+from .prompting import OUTPUT_RULES, Citations, json_block, source_block, sources_digest
 from .tools import GroundingContext, ToolError, bind_tools, get_ir
 from .verify import Verifier
 
@@ -33,7 +33,7 @@ Output JSON shape: {"rules": [{"statement": "...", "citations": [...]}]}
 
 class RuleDraft(BaseModel):
     statement: str
-    citations: list[Citation] = []
+    citations: Citations = []
 
 
 class RulesDraft(BaseModel):

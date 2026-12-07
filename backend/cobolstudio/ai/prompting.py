@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator, TypeAdapter, ValidationError
 
 from cobolstudio.contracts.ai import Citation
 
@@ -28,10 +28,29 @@ Rules:
 """
 
 
+_CITATION = TypeAdapter(Citation)
+
+
+def _valid_citations(items: Any) -> list[Citation]:
+    """Keep the citations that validate and drop the rest, so one bad citation can't sink the reply."""
+    if not isinstance(items, list):
+        return []
+    kept = []
+    for item in items:
+        try:
+            kept.append(_CITATION.validate_python(item))
+        except ValidationError:
+            continue
+    return kept
+
+
+Citations = Annotated[list[Citation], BeforeValidator(_valid_citations)]
+
+
 class ClaimDraft(BaseModel):
     text: str
     kind: str
-    citations: list[Citation] = []
+    citations: Citations = []
 
 
 def utc_now() -> str:

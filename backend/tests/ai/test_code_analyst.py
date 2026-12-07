@@ -76,6 +76,22 @@ def test_explain_builds_contract_explanation_and_verifies(ctx):
     assert [c.kind for c in exp.claims] == ["fact", "interpretation", "fact", "interpretation"]
 
 
+def test_malformed_citation_is_dropped_not_fatal(ctx):
+    junk = [{"kind": "source", "src": {"file": "LOANCALC.cbl", "line": 0}}, {**cite(5), "note": "x"}, "nope"]
+    client = FakeClient(
+        reply(
+            [
+                {"text": "Line 5 computes it.", "kind": "fact", "citations": [cite(5), *junk]},
+                {"text": "Only junk.", "kind": "fact", "citations": junk},
+            ]
+        )
+    )
+    exp = CodeAnalyst(client, CFG, now=lambda: NOW).explain(REQ, ctx)
+    assert len(client.calls) == 1
+    assert [len(c.citations) for c in exp.claims] == [1, 0]
+    assert [c.verified for c in exp.claims] == [True, False]
+
+
 def test_model_cannot_self_verify(ctx):
     bad = {"text": "x", "kind": "fact", "citations": [cite(999)], "verified": True}
     exp = CodeAnalyst(FakeClient(reply([bad])), CFG, now=lambda: NOW).explain(REQ, ctx)
