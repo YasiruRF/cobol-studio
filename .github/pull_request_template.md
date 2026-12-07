@@ -27,3 +27,7 @@ make check
 - [ ] `make check` passes locally
 - [ ] No secrets, debug prints, or out-of-scope edits (contracts untouched unless `contract-change` PR)
 - [ ] `AI_TOOLS.md` updated if a new AI tool was used
+
+## Follow-ups
+<!-- GitHub issues opened for out-of-scope problems found during this task (AGENTS.md §8), or "None". -->
+None
