@@ -31,13 +31,36 @@ def _field(
     )
 
 
-def test_display_trailing_overpunch() -> None:
-    field = _field("S999", 3, 0, True, "DISPLAY", 3)
-    assert encode(Decimal(123), field) == b"12C"
-    assert encode(Decimal(-123), field) == b"12L"
-    assert decode(b"12C", field) == Decimal(123)
-    assert decode(b"12L", field) == Decimal(-123)
-    assert decode(b"123", field) == Decimal(123)
+def test_display_trailing_sign_gnucobol() -> None:
+    # GnuCOBOL 3.x ASCII default, verified with DISPLAY of a group holding
+    # PIC S9V99 VALUE 1.23 / -1.23 / -1.20: bytes "123", "12s", "12p".
+    field = _field("S9V99", 3, 2, True, "DISPLAY", 3)
+    assert encode(Decimal("1.23"), field) == b"123"
+    assert encode(Decimal("-1.23"), field) == b"12s"
+    assert encode(Decimal("-1.20"), field) == b"12p"
+    assert decode(b"12s", field) == Decimal("-1.23")
+    assert decode(b"12p", field) == Decimal("-1.20")
+    # IBM-style overpunch is still accepted on input.
+    assert decode(b"12C", field) == Decimal("1.23")
+    assert decode(b"12L", field) == Decimal("-1.23")
+
+
+def test_extra_decimals_are_truncated_not_rounded() -> None:
+    # GnuCOBOL: MOVE 0.015 TO PIC S9V99 gives +0.01; MOVE -0.015 gives -0.01.
+    field = _field("S9V99", 3, 2, True, "DISPLAY", 3)
+    assert decode(encode(Decimal("0.015"), field), field) == Decimal("0.01")
+    assert decode(encode(Decimal("-0.015"), field), field) == Decimal("-0.01")
+    packed = _field("S9V99", 3, 2, True, "COMP-3", 2)
+    assert decode(encode(Decimal("0.019"), packed), packed) == Decimal("0.01")
+
+
+def test_gnucobol_packed_and_binary_bytes() -> None:
+    # GnuCOBOL dump: S9(7)V99 COMP-3 -123.40 -> 00 00 12 34 0d,
+    # 9V999 COMP-3 1.25 -> 01 25 0f, S9(4) COMP -2 -> ff fe, S9(9) COMP 258 -> 00 00 01 02.
+    assert encode(Decimal("-123.40"), _field("S9(7)V99", 9, 2, True, "COMP-3", 5)).hex() == "000012340d"
+    assert encode(Decimal("1.25"), _field("9V999", 4, 3, False, "COMP-3", 3)).hex() == "01250f"
+    assert encode(Decimal(-2), _field("S9(4)", 4, 0, True, "COMP", 2)).hex() == "fffe"
+    assert encode(Decimal(258), _field("S9(9)", 9, 0, True, "COMP", 4)).hex() == "00000102"
 
 
 def test_display_unsigned_and_implied_decimal() -> None:

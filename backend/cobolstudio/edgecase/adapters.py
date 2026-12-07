@@ -1,11 +1,14 @@
 """Run a command adapter or a COBOL program inside the GnuCOBOL sandbox.
 
 Commands are a list passed to subprocess. shell is never enabled, and the
-program path is an argument to a fixed script, not interpolated text.
+program path is a docker argument, not interpolated text. A COBOL program is
+compiled once per source hash (with its own timeout); each case then only
+starts the compiled binary in a network-less container.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -15,15 +18,21 @@ from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from cobolstudio.contracts.edgecase import AdapterSpec, ExecStatus, Execution, Mapping
+from cobolstudio.contracts.edgecase import AdapterSpec, CobolTarget, ExecStatus, Execution, Mapping
 from cobolstudio.contracts.layout import RecordLayout
 from cobolstudio.core.datamodel.codec import decode
 from cobolstudio.core.datamodel.store import store
 
 Runner = Callable[..., subprocess.CompletedProcess[bytes]]
 
-_RUNNER_SH = '#!/bin/sh\nset -eu\ncobc -x -free -o /tmp/prog "$1"\nexec /tmp/prog\n'
 _REPO = Path(__file__).resolve().parents[3]
+_COMPILE_TIMEOUT_S = 120
+_SANDBOX = ["--network", "none", "--memory", "256m", "--cpus", "1"]
+_compiled: dict[tuple[str, str], Path] = {}
+
+
+class CompileError(ValueError):
+    """cobc rejected the program."""
 
 
 def execute(
@@ -67,37 +76,13 @@ def _run_cobol(
     runner: Runner,
 ) -> tuple[ExecStatus, dict[str, str | None] | None, str]:
     assert spec.cobol is not None
-    program = spec.cobol.program
-    if Path(program).is_absolute() or ".." in Path(program).parts:
-        raise ValueError("cobol program path must stay inside the project")
+    for path in (spec.cobol.program, *spec.cobol.copybook_dirs):
+        if Path(path).is_absolute() or ".." in Path(path).parts:
+            raise ValueError("cobol paths must stay inside the project")
     payload = _pack(mapping.input_layout, mapping, inputs) + b"\n"
-    with tempfile.TemporaryDirectory() as tmp:
-        script = Path(tmp) / "runner.sh"
-        script.write_text(_RUNNER_SH, encoding="utf-8")
-        image = os.environ.get("COBC_DOCKER_IMAGE", "cobolstudio/gnucobol:latest")
-        argv = [
-            "docker",
-            "run",
-            "--rm",
-            "--network",
-            "none",
-            "--memory",
-            "256m",
-            "--cpus",
-            "1",
-            "-i",
-            "-v",
-            f"{_REPO}:/work:ro",
-            "-v",
-            f"{script}:/runner.sh:ro",
-            "-w",
-            "/work",
-            image,
-            "sh",
-            "/runner.sh",
-            f"/work/{program}",
-        ]
-        completed = _spawn(runner, argv, payload, spec)
+    bin_dir = _compile(spec.cobol, runner)
+    argv = ["docker", "run", "--rm", "-i", *_SANDBOX, "-v", f"{bin_dir}:/out:ro", _image(), "/out/prog"]
+    completed = _spawn(runner, argv, payload, spec)
     if completed.returncode != 0:
         return "crash", None, _text(completed.stderr)
     stdout = completed.stdout or b""
@@ -108,6 +93,32 @@ def _run_cobol(
     except (ValueError, InvalidOperation) as exc:
         return "invalid_output", None, str(exc)
     return "ok", outputs, _text(completed.stderr)
+
+
+def _image() -> str:
+    return os.environ.get("COBC_DOCKER_IMAGE", "cobolstudio/gnucobol:latest")
+
+
+def _compile(target: CobolTarget, runner: Runner) -> Path:
+    """Compile once per (program, source hash); return the dir holding `prog`."""
+    source = _REPO / target.program
+    key = (target.program, hashlib.sha256(source.read_bytes()).hexdigest())
+    cached = _compiled.get(key)
+    if cached is not None and (cached / "prog").exists():
+        return cached
+    out = Path(tempfile.mkdtemp(prefix="cobolstudio-cobc-"))
+    includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
+    user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+    argv = [
+        "docker", "run", "--rm", *_SANDBOX, *user,
+        "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
+        "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
+    ]  # fmt: skip
+    completed = runner(argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False)
+    if completed.returncode != 0:
+        raise CompileError(f"cobc failed: {_text(completed.stderr)}")
+    _compiled[key] = out
+    return out
 
 
 def _spawn(

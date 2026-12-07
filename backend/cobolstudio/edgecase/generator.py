@@ -7,6 +7,10 @@ from decimal import Decimal
 from cobolstudio.contracts.edgecase import FieldMapping, Mapping, TestCase
 from cobolstudio.contracts.layout import LayoutField, RecordLayout
 
+# Small values whose products land on half units (9.00 * 0.125 = 1.125),
+# where half-even, float and truncating ports part ways with COBOL ROUNDED.
+_INTERESTING = ("1", "3", "9", "0.5", "0.25", "0.125", "0.375")
+
 
 def generate(
     layout: RecordLayout,
@@ -14,7 +18,11 @@ def generate(
     seed: int = 0,
     max_cases: int = 500,
 ) -> list[TestCase]:
-    """Same (layout, mapping, seed) always returns the same list, capped at max_cases."""
+    """Same (layout, mapping, seed) always returns the same list, capped at max_cases.
+
+    First every boundary of each input field (others held at a typical value),
+    then every pair of numeric inputs over a small grid of interesting values.
+    """
     by_path = {field.path: field for field in layout.fields}
     targets: list[tuple[FieldMapping, LayoutField]] = []
     defaults: dict[str, str] = {}
@@ -27,23 +35,36 @@ def generate(
         defaults[mapped.json_path] = _default(field)
         targets.append((mapped, field))
 
-    cases: list[TestCase] = []
+    planned: list[tuple[str, str, str, dict[str, str]]] = []
     for mapped, field in targets:
         for rule, value in _boundaries(field):
-            if len(cases) >= max_cases:
-                return cases
-            inputs = dict(defaults)
-            inputs[mapped.json_path] = value
-            cases.append(
-                TestCase(
-                    id=f"c{seed}-{len(cases):04d}",
-                    origin="boundary",
-                    rule=rule,
-                    description=f"{field.name} {rule}",
-                    target_field=mapped.json_path,
-                    inputs=inputs,
-                )
+            planned.append((rule, f"{field.name} {rule}", mapped.json_path, {mapped.json_path: value}))
+    numeric = [(mapped, field) for mapped, field in targets if _interesting(field)]
+    for i, (first, first_field) in enumerate(numeric):
+        for second, second_field in numeric[i + 1 :]:
+            for a in _interesting(first_field):
+                for b in _interesting(second_field):
+                    planned.append(
+                        (
+                            "pair",
+                            f"{first_field.name}={a} {second_field.name}={b}",
+                            first.json_path,
+                            {first.json_path: a, second.json_path: b},
+                        )
+                    )
+
+    cases: list[TestCase] = []
+    for rule, description, target, values in planned[:max_cases]:
+        cases.append(
+            TestCase(
+                id=f"c{seed}-{len(cases):04d}",
+                origin="boundary",
+                rule=rule,
+                description=description,
+                target_field=target,
+                inputs=defaults | values,
             )
+        )
     return cases
 
 
@@ -51,7 +72,23 @@ def _default(field: LayoutField) -> str:
     pic = field.pic
     if pic is None or pic.category != "NUMERIC":
         return ""
-    return "0"
+    values = _interesting(field)
+    return values[0] if values else "0"
+
+
+def _interesting(field: LayoutField) -> list[str]:
+    """Grid values that the PIC holds exactly, formatted at its scale."""
+    pic = field.pic
+    if pic is None or pic.category != "NUMERIC" or pic.scale < 0:
+        return []
+    quantum = Decimal(10) ** -pic.scale
+    limit = (Decimal(10) ** pic.digits - 1) / (Decimal(10) ** pic.scale)
+    out: list[str] = []
+    for text in _INTERESTING:
+        value = Decimal(text)
+        if value <= limit and value == value.quantize(quantum):
+            out.append(_fmt(value.quantize(quantum)))
+    return out
 
 
 def _fmt(value: Decimal) -> str:

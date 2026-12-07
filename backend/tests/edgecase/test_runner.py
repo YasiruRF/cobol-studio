@@ -1,13 +1,18 @@
 """Differential runner (E-05)."""
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from cobolstudio.contracts.common import Pic
-from cobolstudio.contracts.edgecase import AdapterSpec, Execution, Mapping, TestCase
+from cobolstudio.contracts.edgecase import AdapterSpec, CobolTarget, Execution, Mapping, TestCase
 from cobolstudio.contracts.layout import LayoutField
 from cobolstudio.edgecase.compare import classify, judge
-from cobolstudio.edgecase.runner import demo_probe_cases, run
+from cobolstudio.edgecase.generator import generate
+from cobolstudio.edgecase.runner import run
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -26,17 +31,52 @@ def _cmd(script: str) -> AdapterSpec:
     )
 
 
-def test_buggy_port_finds_three_classes_and_fixed_port_is_clean() -> None:
+def _docker_image() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    probe = ["docker", "image", "inspect", "cobolstudio/gnucobol:latest"]
+    return subprocess.run(probe, capture_output=True, check=False).returncode == 0
+
+
+def _loancalc_cobol() -> AdapterSpec:
+    return AdapterSpec(
+        name="LOANCALC (COBOL)",
+        kind="cobol",
+        cobol=CobolTarget(
+            program="samples/loancalc/LOANCALC.cbl",
+            input_record="LOAN-IN",
+            output_record="LOAN-OUT",
+        ),
+        timeout_ms=20000,
+    )
+
+
+def test_generated_cases_find_three_classes_and_fixed_port_is_clean() -> None:
     mapping = _mapping()
     reference = _cmd("loancalc_fixed.py")
-    buggy = run(reference, _cmd("loancalc.py"), mapping, cases=demo_probe_cases())
+    buggy = run(reference, _cmd("loancalc.py"), mapping)
     assert {"ROUNDING", "TRUNCATION", "SIGN"} <= set(buggy.summary.by_class)
     assert all(item.detail for row in buggy.results for item in row.discrepancies)
 
-    clean = run(reference, reference, mapping, cases=demo_probe_cases())
+    clean = run(reference, reference, mapping)
     assert clean.summary.mismatched == 0
     assert clean.summary.errored == 0
-    assert sum(len(row.discrepancies) for row in clean.results) == 0
+
+
+@pytest.mark.skipif(not _docker_image(), reason="needs docker and `make cobol-image`")
+def test_loancalc_cobol_is_the_reference() -> None:
+    mapping = _mapping()
+    wanted = {"pos-max", "neg-min", "neg-max", "max+1"}
+    cases = [
+        case
+        for case in generate(mapping.input_layout, mapping)
+        if (case.target_field == "balance" and case.rule in wanted)
+        or case.inputs in ({"balance": "9.00", "rate": "0.125", "days_late": "1"},)
+    ]
+    buggy = run(_loancalc_cobol(), _cmd("loancalc.py"), mapping, cases=cases)
+    assert {"ROUNDING", "TRUNCATION", "SIGN"} <= set(buggy.summary.by_class)
+    fixed = run(_loancalc_cobol(), _cmd("loancalc_fixed.py"), mapping, cases=cases)
+    assert fixed.summary.matched == len(cases)
 
 
 def test_classify_overflow_precision_and_format() -> None:
@@ -52,6 +92,11 @@ def test_classify_overflow_precision_and_format() -> None:
     assert classify("5.00", "1000000.00", field)[0] == "OVERFLOW"
     assert classify("1.125", "1.13", field)[0] == "PRECISION"
     assert classify("abc", "1.00", field)[0] == "FORMAT"
+    assert classify("1.12", "1.125", field)[0] == "PRECISION"
+    assert classify("0.00", "-0.01", field)[0] == "ROUNDING"
+    assert classify("-1.13", "1.12", field)[0] == "SIGN"
+    assert classify("1.13", "1.12", field)[0] == "ROUNDING"
+    assert classify("49999.99", "11249999.99", field)[0] == "TRUNCATION"
 
     crashed = Execution(implementation="ref", status="crash", stderr="boom")
     other = Execution(implementation="cand", status="ok", outputs={"interest": "1.00"})

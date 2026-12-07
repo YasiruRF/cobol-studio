@@ -66,3 +66,19 @@ def test_alphanumeric_pad_and_truncate() -> None:
     field = _field("X(3)", 3, 0, False, category="ALPHANUMERIC")
     assert store(field, "A", False) == (b"A  ", False)
     assert store(field, "HELLO", False) == (b"HEL", False)
+
+
+def test_gnucobol_move_and_compute_results() -> None:
+    # Each expectation is the DISPLAY output of the same statement in GnuCOBOL 3.x.
+    small = _field("S9V99", 3, 2, True)
+    assert _stored(small, "0.015", False) == (Decimal("0.01"), False)  # MOVE 0.015
+    assert _stored(small, "-0.015", False) == (Decimal("-0.01"), False)  # MOVE -0.015
+    assert _stored(small, "-1.23", False) == (Decimal("-1.23"), False)  # MOVE -1.23
+    assert _stored(small, "10", False) == (Decimal("0.00"), True)  # MOVE 10
+    assert _stored(small, "12.345", True) == (Decimal("2.35"), True)  # COMPUTE ROUNDED
+    assert _stored(small, "-0.005", True) == (Decimal("-0.01"), False)  # COMPUTE ROUNDED
+    assert _stored(_field("S9(3)V99", 5, 2, True), "1234.56", False) == (Decimal("234.56"), True)
+    assert _stored(_field("9V99", 3, 2, False), "-1.23", False) == (Decimal("1.23"), False)
+    packed = _field("S9(5)V99", 7, 2, True, "COMP-3", 4)
+    assert _stored(packed, "100000.005", True) == (Decimal("0.01"), True)  # COMPUTE ROUNDED
+    assert _stored(packed, "100001.00", False) == (Decimal("1.00"), True)  # ADD overflow

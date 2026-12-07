@@ -1,22 +1,25 @@
 """Encode and decode COBOL field bytes. Never uses float.
 
-DISPLAY signed values use the ASCII trailing overpunch
-(`{ABCDEFGHI` positive, `}JKLMNOPQR` negative). COMP is big-endian
-two's complement, as specified in docs/plan.md. COMP-3 is packed BCD
-with sign nibble C (positive), D (negative) or F (unsigned).
+DISPLAY signed values use GnuCOBOL's ASCII trailing sign: a positive
+value keeps a plain digit, a negative one stores 0x70 + digit (`p`..`y`).
+Decoding also accepts the IBM-style overpunch (`{A..I` / `}J..R`).
+COMP is big-endian two's complement, as specified in docs/plan.md.
+COMP-3 is packed BCD with sign nibble C (positive), D (negative) or
+F (unsigned). Extra decimal places are truncated, as COBOL MOVE does.
 """
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
 from cobolstudio.contracts.common import Pic
 from cobolstudio.contracts.layout import LayoutField
 
-_POS = b"{ABCDEFGHI"
-_NEG = b"}JKLMNOPQR"
-_POS_OF = {byte: i for i, byte in enumerate(_POS)}
-_NEG_OF = {byte: i for i, byte in enumerate(_NEG)}
+_GNU_NEG = b"pqrstuvwxy"
+_IBM_POS = b"{ABCDEFGHI"
+_IBM_NEG = b"}JKLMNOPQR"
+_POS_OF = {byte: i for i, byte in enumerate(_IBM_POS)}
+_NEG_OF = {byte: i for i, byte in enumerate(_IBM_NEG)} | {byte: i for i, byte in enumerate(_GNU_NEG)}
 
 
 def encode(value: Decimal | str, field: LayoutField) -> bytes:
@@ -63,7 +66,7 @@ def _scaled(value: Decimal | str, pic: Pic) -> int:
     except Exception as exc:
         raise ValueError(f"not a decimal: {value!r}") from exc
     quantum = Decimal(10) ** pic.scale
-    return int((number * quantum).to_integral_value())
+    return int((number * quantum).to_integral_value(rounding=ROUND_DOWN))
 
 
 def _fit(scaled: int, digits: int) -> None:
@@ -88,9 +91,8 @@ def _encode_display(scaled: int, pic: Pic) -> bytes:
     negative = scaled < 0
     digits = f"{abs(scaled):0{pic.digits}d}"
     body = bytearray(digits.encode("ascii"))
-    if pic.signed:
-        last = int(digits[-1])
-        body[-1] = _NEG[last] if negative else _POS[last]
+    if pic.signed and negative:
+        body[-1] = _GNU_NEG[int(digits[-1])]
     return bytes(body)
 
 

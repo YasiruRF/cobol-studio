@@ -1,4 +1,8 @@
-"""Save mismatching cases and replay them against one command."""
+"""Save failing cases and replay them against one command.
+
+A case is saved when it did not match (wrong value, candidate crash or
+timeout) and the reference ran cleanly, so its outputs are the expectation.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +20,7 @@ def suite_from_run(name: str, mapping: Mapping, result: EdgecaseRun) -> Regressi
     cases = []
     expected: dict[str, dict[str, str | None]] = {}
     for row in result.results:
-        if row.verdict != "mismatch":
+        if row.verdict == "match" or row.reference.status != "ok":
             continue
         case = by_id[row.case_id].model_copy(update={"origin": "regression"})
         cases.append(case)
