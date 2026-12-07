@@ -1,10 +1,12 @@
 "use client";
-// Run summary, discrepancy-class chips and discrepancy rows. W-05 adds lint findings, filtering and regression actions.
+// Run summary, mapping lint findings, class filter, discrepancy rows and regression suite actions (W-05).
+import { useState } from "react";
 import { ExplanationCard } from "@/components/ExplanationCard";
 import { Icon } from "@/components/Icon";
 import { OriginBadge, Panel } from "@/components/Panel";
 import { useStudio } from "@/components/StudioProvider";
-import type { Discrepancy } from "@/types/contracts";
+import { btn } from "@/components/styles";
+import type { Discrepancy, LintFinding } from "@/types/contracts";
 
 type DiscrepancyClass = Discrepancy["class"];
 
@@ -25,6 +27,35 @@ export function ClassChip({ cls, count }: { cls: DiscrepancyClass; count?: numbe
       {cls}
       {count !== undefined && <span className="tabular-nums opacity-80">{count}</span>}
     </span>
+  );
+}
+
+const SEVERITY_STYLE: Record<LintFinding["severity"], string> = {
+  high: "bg-danger/15 text-danger",
+  medium: "bg-warn/15 text-warn",
+  low: "bg-surface-raised text-fg-muted",
+};
+
+/** Static checks on the COBOL ↔ JSON mapping, found before any case runs. */
+function LintList({ findings }: { findings: LintFinding[] }) {
+  return (
+    <section aria-label="Mapping lint" className="mt-3">
+      <h3 className="text-2xs text-fg-muted">Mapping lint · {findings.length}</h3>
+      <ul className="mt-1 space-y-1">
+        {findings.map((f, i) => (
+          <li key={`${f.rule}-${f.cobol_path}-${i}`} className="flex items-start gap-2 text-xs">
+            <span className={`mt-px shrink-0 rounded px-1.5 text-2xs uppercase ${SEVERITY_STYLE[f.severity]}`}>{f.severity}</span>
+            <div className="min-w-0">
+              <span className="font-mono text-2xs text-fg-muted">
+                {f.rule} · {f.cobol_path}
+                {f.json_path ? ` → ${f.json_path}` : ""}
+              </span>
+              <p>{f.message}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -50,9 +81,19 @@ function ResultBar({ matched, mismatched, errored, total, running }: Record<"mat
 }
 
 export function EdgecasePanel() {
-  const { edgecaseRun, explanation, explain, explaining, origin, busy } = useStudio();
+  const { edgecaseRun, explanation, explain, explaining, origin, busy, sample, suite, suiteCheck, saveRegression, rerunSuite } =
+    useStudio();
   const { summary } = edgecaseRun;
-  const discrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
+  const [hidden, setHidden] = useState<ReadonlySet<DiscrepancyClass>>(new Set());
+  const allDiscrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
+  const discrepancies = allDiscrepancies.filter((d) => !hidden.has(d.class));
+  const failingSaved = new Set(suiteCheck?.failing);
+  const toggleClass = (cls: DiscrepancyClass) =>
+    setHidden((h) => {
+      const next = new Set(h);
+      if (!next.delete(cls)) next.add(cls);
+      return next;
+    });
   const explained = explanation && discrepancies.some((d) => d.id === explanation.target_id) ? explanation : null;
   const stats = [
     { label: "Cases", value: summary.total, tone: "text-fg-strong" },
@@ -76,11 +117,67 @@ export function EdgecasePanel() {
         <ResultBar {...summary} running={busy === "edgecase"} />
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {Object.entries(summary.by_class ?? {}).map(([cls, n]) => (
-          <ClassChip key={cls} cls={cls as DiscrepancyClass} count={n} />
-        ))}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={saveRegression}
+          disabled={!sample?.edgecase || origin.edgecase !== "live" || busy !== null}
+          title={origin.edgecase === "live" ? "Save every case of this run with its COBOL outputs" : "Run EDGECASE first"}
+          className={btn.small}
+        >
+          <Icon name="download" className="size-3" />
+          Save as Regression
+        </button>
+        <button
+          type="button"
+          onClick={rerunSuite}
+          disabled={!suite || busy !== null}
+          title={suite ? `Re-run the ${suite.cases.length} cases of ${suite.name}` : "Save a regression suite first"}
+          className={btn.small}
+        >
+          <Icon name="refresh" className="size-3" />
+          Re-run Suite
+        </button>
+        {suiteCheck && (
+          <span
+            role="status"
+            className={`text-xs tabular-nums ${suiteCheck.failing.length || suiteCheck.missing.length ? "text-warn" : "text-ok"}`}
+          >
+            {suiteCheck.matched} of {suiteCheck.total} saved cases match
+            {suiteCheck.missing.length > 0 && ` · ${suiteCheck.missing.length} not generated`}
+          </span>
+        )}
       </div>
+
+      {(edgecaseRun.lint ?? []).length > 0 && <LintList findings={edgecaseRun.lint ?? []} />}
+
+      <div role="group" aria-label="Filter discrepancies by class" className="mt-3 flex flex-wrap gap-1.5">
+        {Object.entries(summary.by_class ?? {}).map(([cls, n]) => {
+          const c = cls as DiscrepancyClass;
+          const shown = !hidden.has(c);
+          return (
+            <button
+              key={c}
+              type="button"
+              onClick={() => toggleClass(c)}
+              aria-pressed={shown}
+              title={shown ? `Hide ${c} rows` : `Show ${c} rows`}
+              className={`rounded outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${shown ? "" : "opacity-35"}`}
+            >
+              <ClassChip cls={c} count={n} />
+            </button>
+          );
+        })}
+        {hidden.size > 0 && (
+          <button type="button" onClick={() => setHidden(new Set())} className="px-1 text-2xs text-accent hover:underline">
+            Show all
+          </button>
+        )}
+      </div>
+
+      {allDiscrepancies.length > 0 && discrepancies.length === 0 && (
+        <p className="mt-3 text-xs text-fg-muted">Every class is hidden.</p>
+      )}
 
       {discrepancies.length > 0 && (
         <table className="mt-3 w-full text-xs">
@@ -100,6 +197,11 @@ export function EdgecasePanel() {
               <tr key={d.id} className="border-t border-line" title={d.detail}>
                 <td className="py-1">
                   <ClassChip cls={d.class} />
+                  {failingSaved.has(d.case_id) && (
+                    <span className="ml-1 font-sans text-2xs text-warn" title="This case is in the saved regression suite">
+                      regression
+                    </span>
+                  )}
                 </td>
                 <td className="py-1">{d.field}</td>
                 <td className="py-1 text-right text-ok">{d.expected ?? "—"}</td>

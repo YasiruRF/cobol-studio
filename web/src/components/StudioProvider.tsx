@@ -4,8 +4,17 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { api, ApiCallError } from "@/lib/api";
 import { fixtures } from "@/lib/fixtures";
+import { buildSuite, checkSuite, downloadJson, type SuiteCheck } from "@/lib/regression";
 import type { Sample } from "@/lib/samples";
-import type { CompileResult, Discrepancy, EdgecaseRun, Explanation, SrcLoc, Trace } from "@/types/contracts";
+import type {
+  CompileResult,
+  Discrepancy,
+  EdgecaseRun,
+  Explanation,
+  RegressionSuite,
+  SrcLoc,
+  Trace,
+} from "@/types/contracts";
 
 export type Action = "compile" | "run" | "edgecase";
 export type ToastTone = "info" | "warn" | "error";
@@ -38,6 +47,9 @@ function useStudioState(samples: Sample[]) {
   const [explanation, setExplanation] = useState<Explanation | null>(fixtures.explanation);
   /** Discrepancy id being explained by Gemini. */
   const [explaining, setExplaining] = useState<string | null>(null);
+  /** Regression suite saved from a live run, and how the latest re-run did against it. */
+  const [suite, setSuite] = useState<RegressionSuite | null>(null);
+  const [suiteCheck, setSuiteCheck] = useState<SuiteCheck | null>(null);
   const [origin, setOrigin] = useState(EXAMPLE_ORIGIN);
   /** Index into trace.events shown by the Simulator. */
   const [step, setRawStep] = useState(0);
@@ -76,15 +88,51 @@ function useStudioState(samples: Sample[]) {
         setTrace((await api.run({ source: sample.source })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
-        const run = await api.edgecaseRun(sample.edgecase);
-        setEdgecaseRun(run);
-        setExplanation(null); // the example explanation belongs to the example run
-        const { matched, total } = run.summary;
+        const { matched, total } = (await fetchEdgecase(sample.edgecase)).summary;
         notify(`EDGECASE: ${matched} of ${total} cases match.`, matched === total ? "info" : "warn");
       }
       setOrigin((o) => ({ ...o, [action]: "live" }));
     } catch (err) {
       notify(...describeFailure(ACTION_LABEL[action], err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function fetchEdgecase(req: NonNullable<Sample["edgecase"]>) {
+    const run = await api.edgecaseRun(req);
+    setEdgecaseRun(run);
+    setExplanation(null); // an older explanation belongs to an older run
+    return run;
+  }
+
+  /** Save every case of the live run, with the reference outputs as expected values, and download it. */
+  function saveRegression() {
+    if (!sample?.edgecase) return;
+    if (origin.edgecase !== "live") return notify("Run EDGECASE first to save its cases as a regression suite.", "warn");
+    const name = `${sample.source.main.replace(/\.[^.]+$/, "")}-${edgecaseRun.run_id}`;
+    const saved = buildSuite(edgecaseRun, sample.edgecase.mapping, name);
+    setSuite(saved);
+    setSuiteCheck(null);
+    downloadJson(`${name}.regression.json`, saved);
+    notify(`Saved ${saved.cases.length} cases as regression suite ${name}.`);
+  }
+
+  /** Repeat the run the suite came from (same seed, same case ids) and report the saved cases' verdicts. */
+  async function rerunSuite() {
+    if (busy || !sample?.edgecase || !suite) return;
+    setBusy("edgecase");
+    try {
+      const check = checkSuite(suite, await fetchEdgecase(sample.edgecase));
+      setSuiteCheck(check);
+      setOrigin((o) => ({ ...o, edgecase: "live" }));
+      const missing = check.missing.length ? ` ${check.missing.length} saved cases weren't generated.` : "";
+      notify(
+        `Regression: ${check.matched} of ${check.total} saved cases match.${missing}`,
+        check.failing.length || check.missing.length ? "warn" : "info",
+      );
+    } catch (err) {
+      notify(...describeFailure("Regression re-run", err));
     } finally {
       setBusy(null);
     }
@@ -121,6 +169,8 @@ function useStudioState(samples: Sample[]) {
     setTrace(fixtures.trace);
     setEdgecaseRun(fixtures.edgecaseRun);
     setExplanation(fixtures.explanation);
+    setSuite(null);
+    setSuiteCheck(null);
     setOrigin(EXAMPLE_ORIGIN);
     setRawStep(0);
     setFocus(null);
@@ -136,6 +186,10 @@ function useStudioState(samples: Sample[]) {
     explanation,
     explain,
     explaining,
+    suite,
+    suiteCheck,
+    saveRegression,
+    rerunSuite,
     origin,
     step,
     setStep: (s: number) => setRawStep(clampStep(s)),
