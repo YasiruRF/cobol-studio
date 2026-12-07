@@ -4,6 +4,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // The /api proxy defaults to 30 s; an EDGECASE run may use the API's whole 120 s budget (RUN_BUDGET_S).
+    proxyTimeout: 130_000,
+  },
   turbopack: {
     // Repo root, so web can import ../contracts/examples fixtures.
     root: path.join(__dirname, ".."),

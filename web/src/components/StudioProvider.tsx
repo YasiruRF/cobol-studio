@@ -21,10 +21,13 @@ const EXAMPLE_ORIGIN: Record<Action, "example" | "live"> = { compile: "example",
 const TOAST_MS = 5_000;
 
 function describeFailure(what: string, err: unknown): [string, ToastTone] {
-  // A contract ApiError carries a message. 404/501 or a non-contract body mean the route isn't built yet.
-  const notBuilt = !(err instanceof ApiCallError) || err.status === 404 || err.status === 501 || !err.body?.message;
-  if (notBuilt) return [`${what} isn't available from the API yet. Showing example data.`, "warn"];
-  return [`${what} failed: ${err.body?.message}`, "error"];
+  if (!(err instanceof ApiCallError)) return [`${what} failed: the API can't be reached.`, "error"];
+  // 404/501 mean the route isn't built yet. Other statuses carry a contract ApiError message, unless the
+  // request never got an answer (the dev proxy timed out or the API is down).
+  if (err.status === 404 || err.status === 501) {
+    return [`${what} isn't available from the API yet. Showing example data.`, "warn"];
+  }
+  return [`${what} failed: ${err.body?.message ?? `the API didn't answer (HTTP ${err.status}).`}`, "error"];
 }
 
 function useStudioState(samples: Sample[]) {

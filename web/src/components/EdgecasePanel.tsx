@@ -88,8 +88,8 @@ export function EdgecasePanel() {
             <tr>
               <th className="pb-1 font-normal">Class</th>
               <th className="pb-1 font-normal">Field</th>
-              <th className="pb-1 text-right font-normal">COBOL</th>
-              <th className="pb-1 text-right font-normal">Port</th>
+              <th className="pb-1 text-right font-normal" title="Reference">{edgecaseRun.reference.name}</th>
+              <th className="pb-1 text-right font-normal" title="Candidate">{edgecaseRun.candidate.name}</th>
               <th className="pb-1">
                 <span className="sr-only">Explain</span>
               </th>
