@@ -2,7 +2,7 @@
 
 Tools only READ deterministic data (IR, source, trace, discrepancies, mapping). None writes files,
 runs commands or changes a verdict. They are plain functions over a GroundingContext so they can be
-registered with ADK later without changes.
+registered with ADK through bind_tools().
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from cobolstudio.contracts.common import Diagnostic
 from cobolstudio.contracts.edgecase import Discrepancy, EdgecaseRun, Mapping
 from cobolstudio.contracts.ir import Program
 from cobolstudio.contracts.trace import Trace
@@ -41,6 +42,7 @@ class GroundingContext:
     trace: Trace | None = None
     run: EdgecaseRun | None = None
     mapping: Mapping | None = None
+    diagnostics: list[Diagnostic] = field(default_factory=list)
 
     def discrepancies(self) -> list[Discrepancy]:
         if self.run is None:
@@ -156,3 +158,58 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "get_trace_at": get_trace_at,
     "get_mapping": get_mapping,
 }
+
+
+def bind_tools(ctx: GroundingContext) -> list[Callable[..., dict[str, Any]]]:
+    """Return ADK-ready tool functions (typed, documented, ctx bound). Errors come back as {"error": ...}."""
+
+    def safe(fn: Callable[..., dict[str, Any]], *args: Any, **kwargs: Any) -> dict[str, Any]:
+        try:
+            return fn(ctx, *args, **kwargs)
+        except ToolError as exc:
+            return {"error": str(exc)}
+
+    def tool_get_ir(paragraph: str = "") -> dict[str, Any]:
+        """Get the compiled IR of the program, or of one paragraph when a paragraph name is given."""
+        return safe(get_ir, paragraph or None)
+
+    def tool_get_source(file: str, start: int = 1, end: int = 0) -> dict[str, Any]:
+        """Get numbered source lines of a file (1-based, inclusive). end=0 means to the end of the file."""
+        return safe(get_source, file, start, end or None)
+
+    def tool_get_trace(start: int = 0, limit: int = 50) -> dict[str, Any]:
+        """Get a window of execution trace events and the run outcome."""
+        return safe(get_trace, start, limit)
+
+    def tool_get_trace_at(step: int) -> dict[str, Any]:
+        """Get the single trace event with the given step number."""
+        return safe(get_trace_at, step)
+
+    def tool_get_dataflow(field_id: str) -> dict[str, Any]:
+        """Get a data field definition and every traced write to it."""
+        return safe(get_dataflow, field_id)
+
+    def tool_get_discrepancy(discrepancy_id: str) -> dict[str, Any]:
+        """Get one EDGECASE discrepancy and its test case."""
+        return safe(get_discrepancy, discrepancy_id)
+
+    def tool_get_mapping() -> dict[str, Any]:
+        """Get the COBOL field to JSON key mapping."""
+        return safe(get_mapping)
+
+    tool_get_ir.__name__ = "get_ir"
+    tool_get_source.__name__ = "get_source"
+    tool_get_trace.__name__ = "get_trace"
+    tool_get_trace_at.__name__ = "get_trace_at"
+    tool_get_dataflow.__name__ = "get_dataflow"
+    tool_get_discrepancy.__name__ = "get_discrepancy"
+    tool_get_mapping.__name__ = "get_mapping"
+    return [
+        tool_get_ir,
+        tool_get_source,
+        tool_get_trace,
+        tool_get_trace_at,
+        tool_get_dataflow,
+        tool_get_discrepancy,
+        tool_get_mapping,
+    ]
