@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -13,6 +14,10 @@ from .generator import generate
 from .lint import lint
 
 
+class RunBudgetExceeded(Exception):
+    """The run passed its deadline (time.monotonic()) before every case finished."""
+
+
 def run(
     reference: AdapterSpec,
     candidate: AdapterSpec,
@@ -22,11 +27,14 @@ def run(
     max_cases: int = 500,
     cases: list[TestCase] | None = None,
     run_id: str | None = None,
+    deadline: float | None = None,
 ) -> EdgecaseRun:
     chosen = list(cases) if cases is not None else generate(mapping.input_layout, mapping, seed, max_cases)
     results = []
     seq = 1
     for case in chosen:
+        if deadline is not None and time.monotonic() > deadline:
+            raise RunBudgetExceeded(f"stopped after {len(results)} of {len(chosen)} cases")
         ref = execute(reference, mapping, case.inputs)
         cand = execute(candidate, mapping, case.inputs)
         result, seq = judge(case, ref, cand, mapping, seq)

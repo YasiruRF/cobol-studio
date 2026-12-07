@@ -100,7 +100,7 @@ Contracts let 4 people and their agents work in parallel. Changing one breaks ot
 ## 8. For AI agents specifically
 
 - **Start every session** by reading this file, your area's `CLAUDE.md`, and your task in `docs/tasks.md`. Restate the task and plan to your human before editing.
-- **Work only on the task your human gave you.** Don't "fix" unrelated things. Mention them in the PR under "Follow-ups" instead.
+- **Work only on the task your human gave you.** Don't "fix" unrelated things. **Any issue you find along the way that is outside your allocated task goes in a GitHub issue** (`gh issue create`: problem, expected behaviour (GnuCOBOL output for COBOL semantics), where in the code, and the PR/task where you found it). Link it in your PR under "Follow-ups".
 - **Run `make check` yourself** before saying you're done, and report the real result. Never claim tests pass without running them.
 - **Prefer editing to creating.** No new top-level folders, frameworks or config files without approval.
 - **No destructive or outward actions** (push, PR create, delete, install globally) without your human's OK in that session.
