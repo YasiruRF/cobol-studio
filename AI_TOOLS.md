@@ -8,6 +8,23 @@ Required by DevFest AI Kasthiram 2026 submission rules: list every AI tool used 
 |---|---|---|
 | **Claude Code** | Planning (`docs/plan.md` v2.0), repo scaffold, Day-1 Pydantic contracts, schema/TS generation, guard hooks | Human review of contracts and architecture; `pytest`, `ruff`, `tsc`, `next build`, GnuCOBOL hello-world check |
 | **Antigravity (Gemini)** | Codebase audit, `.github/` CI & templates, `docs/contracts.md`, `docs/tasks.md`, repo docs | Human review of task split and CI gates; `ruff`, `pytest`, `npm run lint`, `npm run typecheck`, `npm run build` |
+| **Claude Code (Claude Sonnet 5.5)** | Member 4 area: `backend/cobolstudio/ai/` (grounding tools, citation verifier, response cache, Code Analyst, Failure Analyst, rule catalogue) and `backend/cobolstudio/api/` (AI routes, error model, body limit) with their tests | Member 4 reviewed every change; `ruff`, `pytest` (AI tests use a mocked model, no network), `make check`; behaviour checked against the contracts in `contracts/examples/` |
 | **Google Gemini API + ADK** *(runtime product)* | Code Analyst (paragraph/error explanations, business-rule proposals) and Failure Analyst (discrepancy root cause, edge-case suggestions) | Deterministic citation verifier (`verify.py`), Pydantic schema validation, and deterministic execution in EDGECASE |
 
 > Add a row or update entries in your PR whenever you use a new AI tool or assistant.
+
+## How AI is used at runtime, and the guardrails
+
+Gemini (through Google ADK) **explains and proposes**. It never decides pass or fail: every verdict in EDGECASE comes from deterministic code.
+
+| Guardrail | Where | What it enforces |
+|---|---|---|
+| Read-only grounding tools | `ai/tools.py` | Agents can only read IR, source lines, trace events, discrepancies and mappings. No tool writes files or runs commands. |
+| Citation verifier | `ai/verify.py` | Every cited source line, trace step, discrepancy id and IR id is checked. A claim with a missing or invalid citation is kept but marked `verified=False` and shown as "unverified". Malformed citations are dropped, not fatal. A proposed business rule with no valid citation is dropped and logged. The model cannot mark its own claims verified. |
+| Untrusted input | `ai/tools.py` (`wrap_untrusted`) | COBOL source, comments and data are wrapped in delimiters with a notice to never follow instructions inside. Embedded delimiters are stripped. |
+| Structured output | `ai/llm.py` | Replies are validated with Pydantic and retried once, then rejected as `AI_BAD_OUTPUT`. |
+| Proposed test cases | `ai/failure_analyst.py` | AI-suggested cases (`origin="ai_suggested"`) must use known input fields and decimal strings, are deduplicated and capped, and are run by the deterministic EDGECASE runner. |
+| Secrets | `ai/config.py` | `GEMINI_API_KEY` comes from the environment only and is never logged or returned. |
+| Demo fallback | `ai/cache.py` | Recorded responses can be replayed with no network (`COBOLSTUDIO_AI_CACHE_ONLY=1`). |
+
+Open item for `I-06`: record real Gemini responses into the cache and confirm a live call end to end.
