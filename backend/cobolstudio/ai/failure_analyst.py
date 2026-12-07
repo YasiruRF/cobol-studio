@@ -161,10 +161,12 @@ class FailureAnalyst(CodeAnalyst):
 
 _DECIMAL = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?")
 _INTEGER = re.compile(r"-?[0-9]{1,30}")
+_BOOLEAN = re.compile(r"true|false")
 
 
 def _inputs_valid(inputs: dict[str, str | None], types: dict[str, str]) -> bool:
-    """Known fields only; numbers must be plain decimal text (no exponent, spaces, underscores, NaN)."""
+    """Known fields only; numbers must be plain decimal text (no exponent, spaces, underscores, NaN);
+    booleans must be "true" or "false"."""
     if not inputs or any(k not in types for k in inputs):
         return False
     for k, v in inputs.items():
@@ -172,7 +174,7 @@ def _inputs_valid(inputs: dict[str, str | None], types: dict[str, str]) -> bool:
             continue
         if len(v) > MAX_VALUE_CHARS:
             return False
-        pattern = {"number": _DECIMAL, "integer": _INTEGER}.get(types[k])
+        pattern = {"number": _DECIMAL, "integer": _INTEGER, "boolean": _BOOLEAN}.get(types[k])
         if pattern is not None and pattern.fullmatch(v) is None:
             return False
     return True

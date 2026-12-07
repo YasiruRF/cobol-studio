@@ -164,3 +164,12 @@ def test_propose_cases_needs_mapping_and_uses_cache(ctx, tmp_path):
     offline = AiConfig(model="fake-model", use_cache_only=True)
     with pytest.raises(CacheMissError):
         FailureAnalyst(FakeClient(), offline).propose_cases(ctx)
+
+
+def test_boolean_inputs_must_be_true_or_false():
+    from cobolstudio.ai.failure_analyst import _inputs_valid
+
+    types = {"is_overdue": "boolean"}
+    assert _inputs_valid({"is_overdue": "true"}, types)
+    assert _inputs_valid({"is_overdue": "false"}, types)
+    assert not _inputs_valid({"is_overdue": "maybe"}, types)
