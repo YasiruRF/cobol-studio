@@ -1,6 +1,7 @@
 "use client";
 // Run summary, discrepancy-class chips and discrepancy rows. W-05 adds lint findings, filtering and regression actions.
 import { ExplanationCard } from "@/components/ExplanationCard";
+import { Icon } from "@/components/Icon";
 import { OriginBadge, Panel } from "@/components/Panel";
 import { useStudio } from "@/components/StudioProvider";
 import type { Discrepancy } from "@/types/contracts";
@@ -49,10 +50,10 @@ function ResultBar({ matched, mismatched, errored, total, running }: Record<"mat
 }
 
 export function EdgecasePanel() {
-  const { edgecaseRun, explanation, origin, busy } = useStudio();
+  const { edgecaseRun, explanation, explain, explaining, origin, busy } = useStudio();
   const { summary } = edgecaseRun;
   const discrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
-  const explained = discrepancies.find((d) => d.id === explanation.target_id);
+  const explained = explanation && discrepancies.some((d) => d.id === explanation.target_id) ? explanation : null;
   const stats = [
     { label: "Cases", value: summary.total, tone: "text-fg-strong" },
     { label: "Matched", value: summary.matched, tone: "text-ok" },
@@ -89,6 +90,9 @@ export function EdgecasePanel() {
               <th className="pb-1 font-normal">Field</th>
               <th className="pb-1 text-right font-normal">COBOL</th>
               <th className="pb-1 text-right font-normal">Port</th>
+              <th className="pb-1">
+                <span className="sr-only">Explain</span>
+              </th>
             </tr>
           </thead>
           <tbody className="font-mono tabular-nums">
@@ -100,6 +104,19 @@ export function EdgecasePanel() {
                 <td className="py-1">{d.field}</td>
                 <td className="py-1 text-right text-ok">{d.expected ?? "—"}</td>
                 <td className="py-1 text-right text-danger">{d.actual ?? "—"}</td>
+                <td className="py-1 pl-2 text-right">
+                  <button
+                    type="button"
+                    onClick={() => explain(d)}
+                    disabled={explaining !== null}
+                    aria-busy={explaining === d.id}
+                    title="Ask Gemini why this case differs"
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-sans text-2xs text-ai hover:bg-ai-surface disabled:opacity-50"
+                  >
+                    <Icon name="sparkle" className={`size-3 ${explaining === d.id ? "animate-pulse" : ""}`} />
+                    {explaining === d.id ? "Explaining…" : "Explain"}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -108,7 +125,7 @@ export function EdgecasePanel() {
 
       {explained && (
         <div className="mt-3">
-          <ExplanationCard explanation={explanation} />
+          <ExplanationCard explanation={explained} />
         </div>
       )}
     </Panel>
