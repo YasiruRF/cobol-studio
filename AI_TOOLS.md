@@ -20,7 +20,7 @@ Gemini (through Google ADK) **explains and proposes**. It never decides pass or 
 | Guardrail | Where | What it enforces |
 |---|---|---|
 | Read-only grounding tools | `ai/tools.py` | Agents can only read IR, source lines, trace events, discrepancies and mappings. No tool writes files or runs commands. |
-| Citation verifier | `ai/verify.py` | Every cited source line, trace step, discrepancy id and IR id is checked. A claim with a missing or invalid citation is kept but marked `verified=False` and shown as "unverified". The model cannot mark its own claims verified. |
+| Citation verifier | `ai/verify.py` | Every cited source line, trace step, discrepancy id and IR id is checked. A claim with a missing or invalid citation is kept but marked `verified=False` and shown as "unverified". Malformed citations are dropped, not fatal. A proposed business rule with no valid citation is dropped and logged. The model cannot mark its own claims verified. |
 | Untrusted input | `ai/tools.py` (`wrap_untrusted`) | COBOL source, comments and data are wrapped in delimiters with a notice to never follow instructions inside. Embedded delimiters are stripped. |
 | Structured output | `ai/llm.py` | Replies are validated with Pydantic and retried once, then rejected as `AI_BAD_OUTPUT`. |
 | Proposed test cases | `ai/failure_analyst.py` | AI-suggested cases (`origin="ai_suggested"`) must use known input fields and decimal strings, are deduplicated and capped, and are run by the deterministic EDGECASE runner. |
