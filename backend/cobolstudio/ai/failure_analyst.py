@@ -18,7 +18,7 @@ from cobolstudio.contracts.edgecase import TestCase
 from .cache import make_key
 from .code_analyst import CacheMissError, CodeAnalyst, target_facts
 from .llm import generate_structured
-from .prompting import OUTPUT_RULES, json_block, source_block, sources_digest
+from .prompting import OUTPUT_RULES, digest, json_block, source_block, sources_digest
 from .tools import GroundingContext, ToolError, bind_tools
 
 AGENT = "failure_analyst"
@@ -81,7 +81,12 @@ class FailureAnalyst(CodeAnalyst):
         return facts
 
     def explain_discrepancy(self, discrepancy_id: str, ctx: GroundingContext, program_id: str) -> Explanation:
-        req = ExplainRequest(target_kind="discrepancy", target_id=discrepancy_id, program_id=program_id)
+        req = ExplainRequest(
+            target_kind="discrepancy",
+            target_id=discrepancy_id,
+            program_id=program_id,
+            run_id=ctx.run.run_id if ctx.run is not None else None,
+        )
         return self.explain(req, ctx)
 
     def propose_cases(self, ctx: GroundingContext, max_cases: int = 10) -> ProposedCases:
@@ -91,10 +96,12 @@ class FailureAnalyst(CodeAnalyst):
         input_types = {f.json_path: f.json_type for f in ctx.mapping.fields if f.direction == "in"}
         existing = {tuple(sorted(c.inputs.items())) for c in (ctx.run.cases if ctx.run else [])}
 
+        found = [d.model_dump(mode="json", by_alias=True) for d in ctx.discrepancies()]
         key = make_key(
             AGENT + ".cases",
             {
-                "inputs": sorted(input_types),
+                "inputs": input_types,
+                "found": digest(found),
                 "src": sources_digest(ctx),
                 "max": max_cases,
                 "model": self._config.model,
@@ -108,10 +115,7 @@ class FailureAnalyst(CodeAnalyst):
                 [
                     f"Propose up to {max_cases} edge cases.",
                     json_block("Input fields (json_path -> type)", input_types),
-                    json_block(
-                        "Discrepancies found so far",
-                        [d.model_dump(mode="json", by_alias=True) for d in ctx.discrepancies()],
-                    ),
+                    json_block("Discrepancies found so far", found),
                     "## Source\n" + source_block(ctx),
                 ]
             )

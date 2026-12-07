@@ -166,6 +166,72 @@ def test_propose_cases_needs_mapping_and_uses_cache(ctx, tmp_path):
         FailureAnalyst(FakeClient(), offline).propose_cases(ctx)
 
 
+def _rerun(ctx: GroundingContext, actual: str) -> GroundingContext:
+    """A new EDGECASE run: fresh run_id, same discrepancy ids (d-0001...), different candidate values."""
+    results = [
+        r.model_copy(
+            update={"discrepancies": [d.model_copy(update={"actual": actual}) for d in r.discrepancies]}
+        )
+        for r in ctx.run.results
+    ]
+    run = ctx.run.model_copy(update={"run_id": f"r-{actual}", "results": results})
+    return GroundingContext(
+        sources=ctx.sources, program=ctx.program, trace=ctx.trace, run=run, mapping=ctx.mapping
+    )
+
+
+def test_explain_discrepancy_is_not_served_stale_across_runs(ctx, tmp_path):
+    """#38: d-0001 of a re-run is a new question, even with the same COBOL source."""
+    cache = ResponseCache(tmp_path)
+    client = FakeClient(explanation_reply(), explanation_reply())
+    analyst = FailureAnalyst(client, CFG, cache, now=lambda: NOW)
+    analyst.explain_discrepancy("d-0001", ctx, "LOANCALC")
+    analyst.explain_discrepancy("d-0001", ctx, "LOANCALC")
+    assert len(client.calls) == 1  # same run: cache hit
+    analyst.explain_discrepancy("d-0001", _rerun(ctx, "999.99"), "LOANCALC")
+    assert len(client.calls) == 2
+
+
+def test_explain_discrepancy_passes_the_run_id(ctx):
+    seen = []
+
+    class Spy(FailureAnalyst):
+        def explain(self, req, c):
+            seen.append(req)
+            return super().explain(req, c)
+
+    Spy(FakeClient(explanation_reply()), CFG, now=lambda: NOW).explain_discrepancy("d-0001", ctx, "LOANCALC")
+    assert seen[0].run_id == ctx.run.run_id
+
+
+def test_propose_cases_cache_key_follows_discrepancies_and_types(ctx, tmp_path):
+    """#38: new discrepancies, or a field whose type changed, must not reuse old proposals."""
+    cache = ResponseCache(tmp_path)
+    one = proposal(case({"balance": "5.005"}))
+    client = FakeClient(one, one, one)
+    FailureAnalyst(client, CFG, cache).propose_cases(ctx)
+    FailureAnalyst(client, CFG, cache).propose_cases(_rerun(ctx, "999.99"))
+    assert len(client.calls) == 2
+    fields = [
+        f.model_copy(update={"json_type": "string"}) if f.json_path == "rate" else f
+        for f in ctx.mapping.fields
+    ]
+    ctx.mapping = ctx.mapping.model_copy(update={"fields": fields})
+    FailureAnalyst(client, CFG, cache).propose_cases(ctx)
+    assert len(client.calls) == 3
+
+
+def test_discrepancy_values_reach_the_prompt_wrapped(ctx):
+    """#39: discrepancy values are runtime data, so they sit inside the untrusted delimiters."""
+    from cobolstudio.ai.tools import UNTRUSTED_NOTICE
+
+    client = FakeClient(proposal(case({"balance": "5.005"})))
+    FailureAnalyst(client, CFG).propose_cases(ctx)
+    prompt = client.calls[0]["prompt"]
+    assert prompt.split("## Discrepancies found so far\n", 1)[1].startswith(UNTRUSTED_NOTICE)
+    assert prompt.split("## Input fields (json_path -> type)\n", 1)[1].startswith(UNTRUSTED_NOTICE)
+
+
 def test_boolean_inputs_must_be_true_or_false():
     from cobolstudio.ai.failure_analyst import _inputs_valid
 
