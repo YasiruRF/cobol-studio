@@ -39,6 +39,12 @@ function describeFailure(what: string, err: unknown): [string, ToastTone] {
   return [`${what} failed: ${err.body?.message ?? `the API didn't answer (HTTP ${err.status}).`}`, "error"];
 }
 
+/** COBOL field name (last part of the mapped cobol_path) for a JSON field, e.g. interest → INTEREST. */
+function mappedLeaf(sample: Sample | null, jsonPath: string): string | null {
+  const field = sample?.edgecase?.mapping.fields.find((f) => f.json_path === jsonPath);
+  return field?.cobol_path.split(".").at(-1) ?? jsonPath.toUpperCase().replaceAll("_", "-");
+}
+
 function useStudioState(samples: Sample[]) {
   const [sampleId, setSampleId] = useState(samples[0]?.id ?? null);
   const [compileResult, setCompileResult] = useState(EXAMPLE_COMPILE);
@@ -50,6 +56,8 @@ function useStudioState(samples: Sample[]) {
   /** Regression suite saved from a live run, and how the latest re-run did against it. */
   const [suite, setSuite] = useState<RegressionSuite | null>(null);
   const [suiteCheck, setSuiteCheck] = useState<SuiteCheck | null>(null);
+  /** Discrepancy opened in the drill-down (its case details and, when there is one, its COBOL trace). */
+  const [selected, setSelected] = useState<string | null>(null);
   const [origin, setOrigin] = useState(EXAMPLE_ORIGIN);
   /** Index into trace.events shown by the Simulator. */
   const [step, setRawStep] = useState(0);
@@ -103,6 +111,7 @@ function useStudioState(samples: Sample[]) {
     const run = await api.edgecaseRun(req);
     setEdgecaseRun(run);
     setExplanation(null); // an older explanation belongs to an older run
+    setSelected(null);
     return run;
   }
 
@@ -138,6 +147,28 @@ function useStudioState(samples: Sample[]) {
     }
   }
 
+  /** Open a discrepancy: select it and move the Simulator to where its COBOL trace writes that field. */
+  function drillDown(d: Discrepancy) {
+    setSelected(d.id);
+    const result = edgecaseRun.results.find((r) => r.case_id === d.case_id);
+    const ref = result?.reference.trace_ref;
+    // Only the example run's trace ships with the UI; the API has no route that returns a trace by id yet.
+    if (origin.edgecase === "live") {
+      return notify(
+        ref
+          ? `The trace of case ${d.case_id} (${ref}) isn't available from the API yet.`
+          : `Case ${d.case_id} has no trace: only COBOL reference runs record one.`,
+        "warn",
+      );
+    }
+    setTrace(fixtures.trace);
+    setOrigin((o) => ({ ...o, run: "example" }));
+    const leaf = mappedLeaf(sample, d.field);
+    const events = fixtures.trace.events ?? [];
+    const last = events.findLastIndex((e) => (e.changes ?? []).some((c) => leaf && (c.name === leaf || c.name.endsWith(`-${leaf}`))));
+    setRawStep(Math.max(last, 0));
+  }
+
   /** Ask Gemini to explain one discrepancy of the live run. The verdict itself never comes from AI. */
   async function explain(d: Discrepancy) {
     if (!sample || explaining) return;
@@ -171,6 +202,7 @@ function useStudioState(samples: Sample[]) {
     setExplanation(fixtures.explanation);
     setSuite(null);
     setSuiteCheck(null);
+    setSelected(null);
     setOrigin(EXAMPLE_ORIGIN);
     setRawStep(0);
     setFocus(null);
@@ -190,6 +222,8 @@ function useStudioState(samples: Sample[]) {
     suiteCheck,
     saveRegression,
     rerunSuite,
+    selected,
+    drillDown,
     origin,
     step,
     setStep: (s: number) => setRawStep(clampStep(s)),
