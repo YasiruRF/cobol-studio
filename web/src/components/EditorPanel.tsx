@@ -87,6 +87,14 @@ export function EditorPanel() {
     if (reveal) editor.revealLineInCenterIfOutsideViewport(reveal);
   }, [mounted, runLine, focusLine, sample?.id]);
 
+  // A diagnostic or citation click also puts the cursor at its column.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!mounted || !editor || !focus || focus.file !== main) return;
+    editor.setPosition({ lineNumber: focus.line, column: focus.col ?? 1 });
+    editor.focus();
+  }, [mounted, focus, main]);
+
   return (
     <Panel
       title={main ? `${main}${dirty ? " •" : ""}` : "Editor"}

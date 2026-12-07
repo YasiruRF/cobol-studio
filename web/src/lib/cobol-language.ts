@@ -30,7 +30,8 @@ export function registerCobol(monaco: Monaco) {
         [/^.{6}[*/].*$/, "comment"], // fixed format: indicator column 7
         [/\*>.*$/, "comment"], // free format inline comment
         [/^\s*>>.*$/, "keyword.directive"],
-        [/(PIC|PICTURE)(\s+)(IS\s+)?(\S+)/, ["keyword", "", "keyword", "type"]],
+        // Monarch needs every group to match, so no optional "IS" group here.
+        [/(PIC|PICTURE)(\s+)(\S+)/, ["keyword", "", "type"]],
         [/"([^"]|"")*"/, "string"],
         [/'([^']|'')*'/, "string"],
         [/^\s*(0[1-9]|[1-4]\d|66|77|88)(?=\s)/, "number.level"],
