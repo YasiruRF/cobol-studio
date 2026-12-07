@@ -1,0 +1,169 @@
+{
+  "mapping_version": "0.2.0",
+  "input_layout": {
+    "layout_version": "0.2.0",
+    "name": "LOAN-IN",
+    "length": 13,
+    "fields": [
+      {
+        "path": "LOAN-IN",
+        "name": "LOAN-IN",
+        "level": 1,
+        "offset": 0,
+        "length": 13,
+        "usage": "DISPLAY",
+        "is_group": true
+      },
+      {
+        "path": "LOAN-IN.BALANCE",
+        "name": "BALANCE",
+        "level": 5,
+        "offset": 0,
+        "length": 5,
+        "usage": "COMP-3",
+        "pic": {
+          "raw": "S9(7)V99",
+          "category": "NUMERIC",
+          "digits": 9,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false
+      },
+      {
+        "path": "LOAN-IN.RATE",
+        "name": "RATE",
+        "level": 5,
+        "offset": 5,
+        "length": 4,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9V999",
+          "category": "NUMERIC",
+          "digits": 4,
+          "scale": 3,
+          "signed": false
+        },
+        "is_group": false
+      },
+      {
+        "path": "LOAN-IN.DAYS-LATE",
+        "name": "DAYS-LATE",
+        "level": 5,
+        "offset": 9,
+        "length": 4,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9(4)",
+          "category": "NUMERIC",
+          "digits": 4,
+          "scale": 0,
+          "signed": false
+        },
+        "is_group": false
+      }
+    ]
+  },
+  "output_layout": {
+    "layout_version": "0.2.0",
+    "name": "LOAN-OUT",
+    "length": 14,
+    "fields": [
+      {
+        "path": "LOAN-OUT",
+        "name": "LOAN-OUT",
+        "level": 1,
+        "offset": 0,
+        "length": 14,
+        "usage": "DISPLAY",
+        "is_group": true
+      },
+      {
+        "path": "LOAN-OUT.INTEREST",
+        "name": "INTEREST",
+        "level": 5,
+        "offset": 0,
+        "length": 5,
+        "usage": "COMP-3",
+        "pic": {
+          "raw": "S9(7)V99",
+          "category": "NUMERIC",
+          "digits": 9,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false
+      },
+      {
+        "path": "LOAN-OUT.LATE-FEE",
+        "name": "LATE-FEE",
+        "level": 5,
+        "offset": 5,
+        "length": 5,
+        "usage": "COMP-3",
+        "pic": {
+          "raw": "S9(7)V99",
+          "category": "NUMERIC",
+          "digits": 9,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false
+      },
+      {
+        "path": "LOAN-OUT.NEW-BALANCE",
+        "name": "NEW-BALANCE",
+        "level": 5,
+        "offset": 10,
+        "length": 4,
+        "usage": "COMP-3",
+        "pic": {
+          "raw": "S9(5)V99",
+          "category": "NUMERIC",
+          "digits": 7,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false
+      }
+    ]
+  },
+  "fields": [
+    {
+      "cobol_path": "LOAN-IN.BALANCE",
+      "json_path": "balance",
+      "direction": "in",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "LOAN-IN.RATE",
+      "json_path": "rate",
+      "direction": "in",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "LOAN-IN.DAYS-LATE",
+      "json_path": "days_late",
+      "direction": "in",
+      "json_type": "integer"
+    },
+    {
+      "cobol_path": "LOAN-OUT.INTEREST",
+      "json_path": "interest",
+      "direction": "out",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "LOAN-OUT.LATE-FEE",
+      "json_path": "late_fee",
+      "direction": "out",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "LOAN-OUT.NEW-BALANCE",
+      "json_path": "new_balance",
+      "direction": "out",
+      "json_type": "number"
+    }
+  ]
+}
