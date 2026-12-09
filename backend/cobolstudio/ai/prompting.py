@@ -11,7 +11,7 @@ from pydantic import BaseModel, BeforeValidator, TypeAdapter, ValidationError
 
 from cobolstudio.contracts.ai import Citation
 
-from .tools import GroundingContext, wrap_untrusted
+from .tools import GroundingContext, wrap_untrusted, wrap_untrusted_json
 
 OUTPUT_RULES = """\
 You explain COBOL programs for engineers. You EXPLAIN; you never decide pass/fail.
@@ -57,9 +57,14 @@ def utc_now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def sources_digest(ctx: GroundingContext) -> str:
-    blob = json.dumps(ctx.sources, sort_keys=True).encode("utf-8")
+def digest(data: Any) -> str:
+    """Short stable hash of JSON-able data, for cache keys."""
+    blob = json.dumps(data, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(blob).hexdigest()[:16]
+
+
+def sources_digest(ctx: GroundingContext) -> str:
+    return digest(ctx.sources)
 
 
 def source_block(ctx: GroundingContext) -> str:
@@ -72,4 +77,5 @@ def source_block(ctx: GroundingContext) -> str:
 
 
 def json_block(title: str, data: Any) -> str:
-    return f"## {title}\n{json.dumps(data, indent=1, sort_keys=True, default=str)}"
+    """A titled block of program-derived data (IR, trace, discrepancy, mapping), wrapped as untrusted."""
+    return f"## {title}\n{wrap_untrusted_json(data, title)}"
