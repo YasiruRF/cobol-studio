@@ -551,6 +551,8 @@ class _Parser:
             self.fail("expected GIVING")
         remainder: ast.Name | None = None
         if verb == "DIVIDE" and self.accept("REMAINDER"):
+            if not giving:
+                self.fail("REMAINDER requires GIVING")
             remainder = self.name()
         on_error, not_on_error = self.size_error()
         self.accept(f"END-{verb}")
