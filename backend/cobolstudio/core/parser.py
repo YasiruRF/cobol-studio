@@ -324,7 +324,10 @@ class _Parser:
             elif token.kind in (K.KEYWORD, K.IDENT) and token.value in _USAGES:
                 usage = self.usage_word()
             elif self.accept("OCCURS"):
-                occurs = int(self.expect_kind(K.NUMBER, "an integer").value)
+                count = self.expect_kind(K.NUMBER, "an integer")
+                if not count.value.isdigit():
+                    self.fail("OCCURS count must be a positive integer")
+                occurs = int(count.value)
                 self.accept("TIMES")
                 if self.is_word("INDEXED", "DEPENDING", "ASCENDING", "DESCENDING", "KEY"):
                     self.unsupported(f"OCCURS ... {self.peek().value}", self.peek().src)
