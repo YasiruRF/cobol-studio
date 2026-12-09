@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACTS_VERSION = "0.2.0"
+CONTRACTS_VERSION = "0.3.0"
 
 DecimalStr = str
 """A decimal number as text, e.g. "-1234.50". Parse with decimal.Decimal."""

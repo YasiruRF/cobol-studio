@@ -212,7 +212,7 @@ class _Checker:
                         warn("value size exceeds data size", f"{value.value} does not fit PIC {pic.raw}")
             elif isinstance(value, NumLit):
                 warn("alphanumeric value is expected", f"quote the value: VALUE '{value.value}'")
-            elif isinstance(value, StrLit) and len(value.value) > item.length:
+            elif isinstance(value, StrLit) and not value.all and len(value.value) > item.length:
                 warn("value size exceeds data size", f"PIC {pic.raw} holds {item.length} characters")
 
     # ------------------------------------------------------------ names

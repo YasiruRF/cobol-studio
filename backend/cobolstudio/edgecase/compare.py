@@ -60,9 +60,14 @@ def judge(
             continue
         expected = (reference.outputs or {}).get(mapped.json_path)
         actual = (candidate.outputs or {}).get(mapped.json_path)
-        if _same(expected, actual):
+        field = fields.get(mapped.cobol_path)
+        if field is not None and field.pic is not None:
+            numeric = field.pic.category == "NUMERIC"
+        else:
+            numeric = mapped.json_type in ("number", "integer")
+        if _same(expected, actual, numeric):
             continue
-        kind, detail = classify(expected, actual, fields.get(mapped.cobol_path))
+        kind, detail = classify(expected, actual, field)
         discrepancies.append(_disc(seq, case.id, mapped.json_path, expected, actual, kind, detail))
         seq += 1
 
@@ -91,6 +96,8 @@ def classify(
         act = Decimal(actual)
     except InvalidOperation:
         return "FORMAT", f"non-numeric outputs differ ({expected!r} vs {actual!r})"
+    if not exp.is_finite() or not act.is_finite():
+        return "FORMAT", f"non-finite numeric output ({expected!r} vs {actual!r})"
     if exp != 0 and act != 0 and (exp < 0) != (act < 0):
         return "SIGN", f"sign differs: reference {expected}, candidate {actual}"
 
@@ -150,10 +157,11 @@ def _truncated(value: Decimal, digits: int, scale: int) -> Decimal:
     return number
 
 
-def _same(expected: str | None, actual: str | None) -> bool:
+def _same(expected: str | None, actual: str | None, numeric: bool) -> bool:
+    """Equal outputs. Only numeric fields compare by value ("1.50" == "1.5"), see #35."""
     if expected == actual:
         return True
-    if expected is None or actual is None:
+    if expected is None or actual is None or not numeric:
         return False
     try:
         return Decimal(expected) == Decimal(actual)

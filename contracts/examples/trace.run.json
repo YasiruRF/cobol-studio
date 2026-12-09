@@ -1,5 +1,5 @@
 {
-  "trace_version": "0.2.0",
+  "trace_version": "0.3.0",
   "program_id": "LOANCALC",
   "executor": "interpreter",
   "granularity": "instruction",

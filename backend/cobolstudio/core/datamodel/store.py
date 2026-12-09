@@ -7,11 +7,11 @@ size_error=True; the caller decides whether to keep those bytes.
 
 from __future__ import annotations
 
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, localcontext
 
 from cobolstudio.contracts.layout import LayoutField
 
-from .codec import encode
+from .codec import encode, exact_context
 
 
 def store(target: LayoutField, value: Decimal | str, rounded: bool) -> tuple[bytes, bool]:
@@ -22,18 +22,17 @@ def store(target: LayoutField, value: Decimal | str, rounded: bool) -> tuple[byt
         return raw.ljust(target.length, b" "), False
 
     number = value if isinstance(value, Decimal) else Decimal(str(value))
-    quantum = Decimal(10) ** -pic.scale
-    rounding = ROUND_HALF_UP if rounded else ROUND_DOWN
-    number = number.quantize(quantum, rounding=rounding)
-    if not pic.signed and number < 0:
-        number = -number
+    with localcontext(exact_context(number, pic.scale)):
+        quantum = Decimal(10) ** -pic.scale
+        rounding = ROUND_HALF_UP if rounded else ROUND_DOWN
+        number = number.quantize(quantum, rounding=rounding)
+        if not pic.signed and number < 0:
+            number = -number
 
-    factor = Decimal(10) ** pic.scale
-    scaled = int(number * factor)
-    limit = 10**pic.digits
-    size_error = abs(scaled) >= limit
-    if size_error:
-        sign = -1 if scaled < 0 else 1
-        scaled = sign * (abs(scaled) % limit)
-        number = Decimal(scaled) / factor
+        scaled = number.scaleb(pic.scale)
+        limit = Decimal(10) ** pic.digits
+        size_error = abs(scaled) >= limit
+        if size_error:
+            scaled = scaled % limit  # keeps the sign; drops high-order digits
+            number = scaled.scaleb(-pic.scale)
     return encode(number, target), size_error
