@@ -145,7 +145,7 @@ def _from_process(
     if completed.returncode != 0:
         return "crash", None, stderr
     try:
-        parsed = json.loads(completed.stdout or b"{}", parse_float=Decimal, parse_int=Decimal)
+        parsed = json.loads(completed.stdout, parse_float=Decimal, parse_int=Decimal)
     except json.JSONDecodeError:
         return "invalid_output", None, stderr or "stdout is not JSON"
     if not isinstance(parsed, dict):

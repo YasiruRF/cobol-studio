@@ -172,3 +172,11 @@ def test_cli_runs_generator_by_default(capsys: pytest.CaptureFixture[str]) -> No
     assert code == 1
     assert summary["total"] > 50
     assert summary["by_class"]["ROUNDING"] > 0
+
+
+@pytest.mark.parametrize("stdout", [b"", b"   \n"])
+def test_empty_stdout_is_invalid_output(stdout: bytes) -> None:
+    # Issue #30: exit 0 with no JSON used to parse as {} and report "ok".
+    completed = subprocess.CompletedProcess(["x"], 0, stdout, b"")
+    status, outputs, detail = adapters._from_process(completed, _mapping())
+    assert (status, outputs, detail) == ("invalid_output", None, "stdout is not JSON")
