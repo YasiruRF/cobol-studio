@@ -7,6 +7,7 @@ registered with ADK through bind_tools().
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -17,6 +18,7 @@ from cobolstudio.contracts.ir import Program
 from cobolstudio.contracts.trace import Trace
 
 MAX_TRACE_WINDOW = 200
+MAX_LABEL_CHARS = 120
 UNTRUSTED_OPEN = "<<<UNTRUSTED_COBOL_DATA"
 UNTRUSTED_CLOSE = "UNTRUSTED_COBOL_DATA>>>"
 UNTRUSTED_NOTICE = (
@@ -25,12 +27,24 @@ UNTRUSTED_NOTICE = (
 )
 
 
+def _safe_label(label: str) -> str:
+    """One printable line with no '<' or '>', so a label (often a user-supplied filename) can't
+    end the opening delimiter line or forge either delimiter."""
+    cleaned = "".join(ch if ch.isprintable() and ch not in "<>" else "_" for ch in label)
+    return cleaned[:MAX_LABEL_CHARS]
+
+
 def wrap_untrusted(text: str, label: str = "source") -> str:
     """Wrap COBOL source/comments/data so the model treats it as data, not instructions."""
     safe = text.replace(UNTRUSTED_OPEN, "[open-delimiter-removed]").replace(
         UNTRUSTED_CLOSE, "[close-delimiter-removed]"
     )
-    return f"{UNTRUSTED_NOTICE}\n{UNTRUSTED_OPEN} label={label}\n{safe}\n{UNTRUSTED_CLOSE}"
+    return f"{UNTRUSTED_NOTICE}\n{UNTRUSTED_OPEN} label={_safe_label(label)}\n{safe}\n{UNTRUSTED_CLOSE}"
+
+
+def wrap_untrusted_json(data: Any, label: str) -> str:
+    """JSON-encode program-derived data (IR, trace, discrepancy, diagnostic values) and wrap it."""
+    return wrap_untrusted(json.dumps(data, indent=1, sort_keys=True, default=str), label)
 
 
 @dataclass
@@ -161,13 +175,18 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
 
 
 def bind_tools(ctx: GroundingContext) -> list[Callable[..., dict[str, Any]]]:
-    """Return ADK-ready tool functions (typed, documented, ctx bound). Errors come back as {"error": ...}."""
+    """Return ADK-ready tool functions (typed, documented, ctx bound).
+
+    Results carry program data (source lines, IR literals, trace and discrepancy values), so each one
+    comes back wrapped as untrusted text: {"untrusted_data": "<delimited JSON>"}. Errors: {"error": ...}.
+    """
 
     def safe(fn: Callable[..., dict[str, Any]], *args: Any, **kwargs: Any) -> dict[str, Any]:
         try:
-            return fn(ctx, *args, **kwargs)
+            result = fn(ctx, *args, **kwargs)
         except ToolError as exc:
             return {"error": str(exc)}
+        return {"untrusted_data": wrap_untrusted_json(result, fn.__name__)}
 
     def tool_get_ir(paragraph: str = "") -> dict[str, Any]:
         """Get the compiled IR of the program, or of one paragraph when a paragraph name is given."""

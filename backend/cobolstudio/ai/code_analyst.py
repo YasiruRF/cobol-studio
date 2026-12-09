@@ -15,6 +15,7 @@ from .llm import AiOutputError, ModelClient, generate_structured
 from .prompting import (
     OUTPUT_RULES,
     ClaimDraft,
+    digest,
     json_block,
     source_block,
     sources_digest,
@@ -98,7 +99,13 @@ class CodeAnalyst:
         facts = self.facts(req, ctx)  # raises ToolError for an unknown target, before any model call
         key = make_key(
             self.agent,
-            {"req": req.model_dump(mode="json"), "src": sources_digest(ctx), "model": self._config.model},
+            {
+                "req": req.model_dump(mode="json"),
+                "src": sources_digest(ctx),
+                # Facts change when the target's data changes (e.g. d-0001 of a new EDGECASE run).
+                "facts": digest(facts),
+                "model": self._config.model,
+            },
         )
         verifier = Verifier(ctx)
         if self._cache is not None:
