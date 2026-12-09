@@ -277,3 +277,19 @@ def test_accept_date_uses_a_fixed_clock() -> None:
     assert _stdout(data, procedure) == "260101 000000\n"
     trace = run(_compile(_program(data, procedure)), now=datetime(2026, 12, 10, 23, 59, 1))
     assert trace.outcome.stdout == "261210 235901\n"
+
+
+def test_move_numeric_to_alphanumeric_keeps_unsigned_digits() -> None:
+    # Expected output recorded from GnuCOBOL (issue #46).
+    data = """01 N PIC 9(3) VALUE 5.
+01 S PIC S9(3) VALUE -42.
+01 P PIC S9(3) COMP-3 VALUE -7.
+01 X PIC X(6).
+01 Y PIC X(2)."""
+    procedure = """    MOVE N TO X DISPLAY "[" X "]"
+    MOVE S TO X DISPLAY "[" X "]"
+    MOVE P TO X DISPLAY "[" X "]"
+    MOVE N TO Y DISPLAY "[" Y "]"
+    MOVE 12 TO X DISPLAY "[" X "]"
+    MOVE -3 TO X DISPLAY "[" X "]\""""
+    assert _stdout(data, procedure) == "[005   ]\n[042   ]\n[007   ]\n[00]\n[12    ]\n[3     ]\n"
