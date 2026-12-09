@@ -257,3 +257,16 @@ def test_accept_date_uses_a_fixed_clock() -> None:
     assert _stdout(data, procedure) == "260101 000000\n"
     trace = run(_compile(_program(data, procedure)), now=datetime(2026, 12, 10, 23, 59, 1))
     assert trace.outcome.stdout == "261210 235901\n"
+
+
+def test_evaluate_when_not_binds_tighter_than_and_or() -> None:
+    # GnuCOBOL prints OR-Y / AND-N (issue #29).
+    procedure = """    EVALUATE TRUE
+        WHEN NOT A = 1 OR B = 2 DISPLAY "OR-Y"
+        WHEN OTHER DISPLAY "OR-N"
+    END-EVALUATE
+    EVALUATE TRUE
+        WHEN NOT A = 1 AND B = 3 DISPLAY "AND-Y"
+        WHEN OTHER DISPLAY "AND-N"
+    END-EVALUATE"""
+    assert _stdout("01 A PIC 9 VALUE 1.\n01 B PIC 9 VALUE 2.", procedure) == "OR-Y\nAND-N\n"

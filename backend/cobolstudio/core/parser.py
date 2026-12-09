@@ -652,9 +652,10 @@ class _Parser:
             return ast.WhenBool(value=True)
         if self.accept("FALSE"):
             return ast.WhenBool(value=False)
-        negated = self.accept("NOT") is not None
         if isinstance(subject, bool) or _is_cond(subject):
-            return ast.WhenCond(cond=self.condition(), negated=negated)
+            # condition() parses NOT itself, so NOT binds tighter than AND/OR (#29).
+            return ast.WhenCond(cond=self.condition())
+        negated = self.accept("NOT") is not None
         value = self.expr()
         thru = self.expr() if self.accept("THRU", "THROUGH") else None
         return ast.WhenValue(value=value, thru=thru, negated=negated)
