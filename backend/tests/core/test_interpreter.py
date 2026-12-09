@@ -259,6 +259,18 @@ def test_accept_date_uses_a_fixed_clock() -> None:
     assert trace.outcome.stdout == "261210 235901\n"
 
 
+def test_all_string_literal_repeats_to_fill_receiver() -> None:
+    # Expected output recorded from GnuCOBOL (issue #45).
+    data = '01 F PIC X(4).\n01 G PIC X(5) VALUE ALL "XY".'
+    procedure = """    MOVE ALL "AB" TO F DISPLAY "[" F "]"
+    DISPLAY "[" G "]"
+    MOVE ALL "AB" TO G DISPLAY "[" G "]"
+    IF F = ALL "AB" DISPLAY "EQ" ELSE DISPLAY "NE" END-IF
+    IF G = ALL "AB" DISPLAY "EQ" ELSE DISPLAY "NE" END-IF
+    IF G = ALL "AC" DISPLAY "EQ" ELSE DISPLAY "NE" END-IF"""
+    assert _stdout(data, procedure) == "[ABAB]\n[XYXYX]\n[ABABA]\nEQ\nEQ\nNE\n"
+
+
 def test_move_numeric_to_alphanumeric_keeps_unsigned_digits() -> None:
     # Expected output recorded from GnuCOBOL (issue #46).
     data = """01 N PIC 9(3) VALUE 5.
