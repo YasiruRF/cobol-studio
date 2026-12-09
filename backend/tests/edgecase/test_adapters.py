@@ -181,3 +181,34 @@ def test_non_finite_json_number_is_invalid_output(constant: bytes) -> None:
     status, outputs, detail = adapters._from_process(completed, _mapping())
     assert (status, outputs) == ("invalid_output", None)
     assert "non-finite" in detail
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout"])
+def test_failed_compile_removes_its_temp_dir(
+    failure: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Issue #31: failed cobc runs used to leave /tmp/cobolstudio-cobc-* behind.
+    out = tmp_path / "build"
+    out.mkdir()
+    monkeypatch.setattr(adapters.tempfile, "mkdtemp", lambda **_: str(out))
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 1)
+        return subprocess.CompletedProcess(argv, 1, b"", b"error: syntax")
+
+    target = CobolTarget(
+        program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+    )
+    adapters._compiled.clear()
+    with pytest.raises((adapters.CompileError, subprocess.TimeoutExpired)):
+        adapters._compile(target, fake)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("stdout", [b"", b"   \n"])
+def test_empty_stdout_is_invalid_output(stdout: bytes) -> None:
+    # Issue #30: exit 0 with no JSON used to parse as {} and report "ok".
+    completed = subprocess.CompletedProcess(["x"], 0, stdout, b"")
+    status, outputs, detail = adapters._from_process(completed, _mapping())
+    assert (status, outputs, detail) == ("invalid_output", None, "stdout is not JSON")

@@ -61,18 +61,21 @@ _TEXT = "latin-1"
 
 @dataclass(frozen=True)
 class _Figurative:
-    """A figurative constant: one fill byte repeated to the receiver's length."""
+    """A figurative constant or ALL "lit": ``pattern`` repeated to the receiver's length."""
 
-    byte: int
+    pattern: bytes
     zero: bool = False
+
+    def fill(self, length: int) -> bytes:
+        return (self.pattern * (length // len(self.pattern) + 1))[:length]
 
 
 _FIGURATIVES = {
-    "ZERO": _Figurative(ord("0"), zero=True),
-    "SPACE": _Figurative(ord(" ")),
-    "HIGH-VALUE": _Figurative(0xFF),
-    "LOW-VALUE": _Figurative(0x00),
-    "QUOTE": _Figurative(ord('"')),
+    "ZERO": _Figurative(b"0", zero=True),
+    "SPACE": _Figurative(b" "),
+    "HIGH-VALUE": _Figurative(b"\xff"),
+    "LOW-VALUE": _Figurative(b"\x00"),
+    "QUOTE": _Figurative(b'"'),
 }
 
 Value: TypeAlias = Decimal | str | _Figurative
@@ -241,8 +244,10 @@ class _Machine:
         src = getattr(instr, "src", None)
         if isinstance(instr, Move):
             value = self._expr(instr.source)
+            text = self._move_text(instr.source, value)
             for target in instr.targets:
-                self._write_ref(target, value)
+                into_text = target.refmod is not None or not _is_numeric(self._field(target.field))
+                self._write_ref(target, text if into_text else value)
         elif isinstance(instr, Compute):
             self._compute(instr, self._has_size_clause(paragraph, block, index))
         elif isinstance(instr, PerformCall):
@@ -367,6 +372,8 @@ class _Machine:
         if isinstance(literal, NumLit):
             return Decimal(literal.value)
         if isinstance(literal, StrLit):
+            if literal.all and literal.value:
+                return _Figurative(literal.value.encode(_TEXT, errors="replace"))
             return literal.value
         if isinstance(literal, FigLit):
             return _FIGURATIVES[literal.value]
@@ -416,14 +423,14 @@ class _Machine:
         if isinstance(left, Decimal) and isinstance(right, Decimal):
             return (left > right) - (left < right)
         if isinstance(left, _Figurative) and isinstance(right, _Figurative):
-            return (left.byte > right.byte) - (left.byte < right.byte)
+            return self._compare_bytes(left.pattern, right.pattern)
         if isinstance(right, _Figurative):
             return -self._compare(right, left)
         if isinstance(left, _Figurative):
             if left.zero and isinstance(right, Decimal):
                 return self._compare(Decimal(0), right)
             other = self._text(right)
-            return self._compare_bytes(bytes([left.byte]) * max(len(other), 1), other)
+            return self._compare_bytes(left.fill(max(len(other), 1)), other)
         return self._compare_bytes(self._text(left), self._text(right))
 
     @staticmethod
@@ -511,9 +518,24 @@ class _Machine:
             self.storage[offset : offset + length] = raw
         return size_error
 
+    def _move_text(self, source: Expr, value: Value) -> Value:
+        """What a numeric MOVE source looks like to an alphanumeric receiver (#46).
+
+        A numeric field moves as its unsigned digits at PIC width ("005"); a
+        numeric literal as its unsigned digits ("-3" -> "3"). GnuCOBOL-verified.
+        """
+        if not isinstance(value, Decimal):
+            return value
+        if isinstance(source, Ref) and source.refmod is None:
+            pic = self._field(source.field).pic
+            if pic is not None and _is_numeric(self._field(source.field)):
+                scaled = int((abs(value) * (Decimal(10) ** pic.scale)).to_integral_value())
+                return f"{scaled:0{pic.digits}d}"
+        return format(abs(value), "f")
+
     def _fill(self, value: Value, length: int) -> bytes:
         if isinstance(value, _Figurative):
-            return bytes([value.byte]) * length
+            return value.fill(length)
         return self._text(value)[:length].ljust(length, b" ")
 
     def _field(self, field_id: str) -> DataItem:
@@ -728,7 +750,7 @@ class _Machine:
         if isinstance(value, Decimal):
             return format(value, "f")
         if isinstance(value, _Figurative):
-            return chr(value.byte)
+            return value.pattern.decode(_TEXT)
         return value
 
     def _text(self, value: Value) -> bytes:

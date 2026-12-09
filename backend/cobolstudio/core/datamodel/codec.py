@@ -10,7 +10,7 @@ F (unsigned). Extra decimal places are truncated, as COBOL MOVE does.
 
 from __future__ import annotations
 
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, Context, Decimal, localcontext
 
 from cobolstudio.contracts.common import Pic
 from cobolstudio.contracts.layout import LayoutField
@@ -60,13 +60,22 @@ def _pic(field: LayoutField) -> Pic:
     return field.pic
 
 
+def exact_context(number: Decimal, scale: int) -> Context:
+    """A decimal context wide enough that scaling ``number`` by ``scale`` never rounds (#27).
+
+    The default context keeps 28 digits; PICs go up to 38 digits plus scale.
+    """
+    context = Context(prec=max(64, number.adjusted() + scale + 8))
+    return context
+
+
 def _scaled(value: Decimal | str, pic: Pic) -> int:
     try:
         number = value if isinstance(value, Decimal) else Decimal(value)
     except Exception as exc:
         raise ValueError(f"not a decimal: {value!r}") from exc
-    quantum = Decimal(10) ** pic.scale
-    return int((number * quantum).to_integral_value(rounding=ROUND_DOWN))
+    with localcontext(exact_context(number, pic.scale)):
+        return int(number.scaleb(pic.scale).to_integral_value(rounding=ROUND_DOWN))
 
 
 def _fit(scaled: int, digits: int) -> None:
@@ -75,10 +84,11 @@ def _fit(scaled: int, digits: int) -> None:
 
 
 def _unscale(scaled: int, scale: int) -> Decimal:
-    number = Decimal(scaled).scaleb(-scale)
-    if scale == 0:
-        return number
-    return number.quantize(Decimal(10) ** -scale)
+    with localcontext(Context(prec=max(64, len(str(abs(scaled))) + scale + 8))):
+        number = Decimal(scaled).scaleb(-scale)
+        if scale == 0:
+            return number
+        return number.quantize(Decimal(10) ** -scale)
 
 
 def _encode_alpha(value: Decimal | str, length: int) -> bytes:

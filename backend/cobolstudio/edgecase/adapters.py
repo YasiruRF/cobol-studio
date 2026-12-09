@@ -8,9 +8,11 @@ starts the compiled binary in a network-less container.
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -114,10 +116,15 @@ def _compile(target: CobolTarget, runner: Runner) -> Path:
         "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
         "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
     ]  # fmt: skip
-    completed = runner(argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False)
-    if completed.returncode != 0:
-        raise CompileError(f"cobc failed: {_text(completed.stderr)}")
+    try:
+        completed = runner(argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False)
+        if completed.returncode != 0:
+            raise CompileError(f"cobc failed: {_text(completed.stderr)}")
+    except BaseException:
+        shutil.rmtree(out, ignore_errors=True)  # #31: don't leak failed build dirs
+        raise
     _compiled[key] = out
+    atexit.register(shutil.rmtree, out, ignore_errors=True)
     return out
 
 
@@ -146,7 +153,7 @@ def _from_process(
         return "crash", None, stderr
     try:
         parsed = json.loads(
-            completed.stdout or b"{}", parse_float=Decimal, parse_int=Decimal, parse_constant=_reject_constant
+            completed.stdout, parse_float=Decimal, parse_int=Decimal, parse_constant=_reject_constant
         )
     except json.JSONDecodeError:
         return "invalid_output", None, stderr or "stdout is not JSON"
