@@ -10,7 +10,7 @@ import pytest
 from cobolstudio.contracts.common import Pic
 from cobolstudio.contracts.edgecase import AdapterSpec, CobolTarget, Execution, Mapping, TestCase
 from cobolstudio.contracts.layout import LayoutField
-from cobolstudio.edgecase.compare import classify, judge
+from cobolstudio.edgecase.compare import _same, classify, judge
 from cobolstudio.edgecase.generator import generate
 from cobolstudio.edgecase.runner import run
 
@@ -104,3 +104,21 @@ def test_classify_overflow_precision_and_format() -> None:
     result, _seq = judge(case, crashed, other, _mapping(), 1)
     assert result.verdict == "error"
     assert result.discrepancies[0].klass == "CRASH"
+
+
+def test_alphanumeric_outputs_compare_as_text() -> None:
+    # Issue #35: "00123" vs "123" on a PIC X field used to count as a match.
+    assert not _same("00123", "123", numeric=False)
+    assert not _same("00000", "0", numeric=False)
+    assert _same("1.50", "1.5", numeric=True)
+    assert classify("00123", "123", None)[0] == "FORMAT"
+
+
+def test_numeric_outputs_still_compare_by_value() -> None:
+    mapping = _mapping()
+    outputs = [m.json_path for m in mapping.fields if m.direction == "out"]
+    reference = Execution(implementation="ref", status="ok", outputs=dict.fromkeys(outputs, "1.50"))
+    candidate = Execution(implementation="cand", status="ok", outputs=dict.fromkeys(outputs, "1.5"))
+    case = TestCase(id="c", origin="manual", rule="zero", inputs={"balance": "0"})
+    result, _seq = judge(case, reference, candidate, mapping, 1)
+    assert result.verdict == "match"
