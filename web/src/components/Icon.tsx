@@ -5,6 +5,8 @@ const PATHS = {
   flask: "M9 3h6M10 3v6l-5 9a1.5 1.5 0 0 0 1.3 2.2h11.4A1.5 1.5 0 0 0 19 18l-5-9V3M7.5 14h9",
   stepForward: "M6 6l7 6-7 6zM16 6v12",
   stepBack: "M18 6l-7 6 7 6zM8 6v12",
+  rewind: "M6 6v12M19 6l-9 6 9 6z",
+  stepOver: "M4 15a8 8 0 0 1 15-4M19 5v6h-6M11 19h2",
   maximize: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   minimize: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
   close: "M6 6l12 12M18 6L6 18",
