@@ -1304,7 +1304,7 @@
           "type": "string"
         },
         "run_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         },
         "summary": {
@@ -2032,7 +2032,7 @@
           "$ref": "#/$defs/RecordLayout"
         },
         "mapping_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         },
         "output_layout": {
@@ -2362,7 +2362,7 @@
           "type": "array"
         },
         "ir_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         },
         "paragraphs": {
@@ -2408,7 +2408,7 @@
           "type": "array"
         },
         "layout_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         },
         "length": {
@@ -2595,7 +2595,7 @@
           "type": "string"
         },
         "suite_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         }
       },
@@ -2961,6 +2961,11 @@
     "StrLit": {
       "additionalProperties": false,
       "properties": {
+        "all": {
+          "default": false,
+          "description": "ALL \"lit\": repeat to fill the receiver (v0.3.0)",
+          "type": "boolean"
+        },
         "kind": {
           "const": "str",
           "default": "str",
@@ -3078,7 +3083,7 @@
           "type": "string"
         },
         "trace_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         }
       },
@@ -3191,5 +3196,5 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "COBOL Studio contracts v0.2.0"
+  "title": "COBOL Studio contracts v0.3.0"
 }
