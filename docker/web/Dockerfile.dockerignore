@@ -1,0 +1,10 @@
+# Build context is the repo root; send only what the web image needs. Never secrets.
+*
+!web/
+!contracts/
+!samples/
+**/.env
+**/.env.*
+**/node_modules/
+**/.next/
+samples/**/bin/

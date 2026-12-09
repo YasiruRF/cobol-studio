@@ -1,0 +1,12 @@
+# Build context is the repo root; send only what the backend image needs. Never secrets.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/cobolstudio/
+!samples/
+**/.env
+**/.env.*
+**/__pycache__/
+**/.venv/
+**/.ai_cache/
+samples/**/bin/
