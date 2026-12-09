@@ -324,7 +324,10 @@ class _Parser:
             elif token.kind in (K.KEYWORD, K.IDENT) and token.value in _USAGES:
                 usage = self.usage_word()
             elif self.accept("OCCURS"):
-                occurs = int(self.expect_kind(K.NUMBER, "an integer").value)
+                count = self.expect_kind(K.NUMBER, "an integer")
+                if not count.value.isdigit():
+                    self.fail("OCCURS count must be a positive integer")
+                occurs = int(count.value)
                 self.accept("TIMES")
                 if self.is_word("INDEXED", "DEPENDING", "ASCENDING", "DESCENDING", "KEY"):
                     self.unsupported(f"OCCURS ... {self.peek().value}", self.peek().src)
@@ -378,6 +381,9 @@ class _Parser:
             if fig.kind is K.FIGURATIVE and fig.value in _FIGURATIVES:
                 self.advance()
                 return FigLit(value=_FIGURATIVES[fig.value], all=True)
+            if fig.kind is K.STRING:
+                self.advance()
+                return StrLit(value=fig.value, all=True)
             self.unsupported("ALL literal", token.src)
         if token.kind is K.NUMBER:
             self.advance()
@@ -551,6 +557,8 @@ class _Parser:
             self.fail("expected GIVING")
         remainder: ast.Name | None = None
         if verb == "DIVIDE" and self.accept("REMAINDER"):
+            if not giving:
+                self.fail("REMAINDER requires GIVING")
             remainder = self.name()
         on_error, not_on_error = self.size_error()
         self.accept(f"END-{verb}")
@@ -652,9 +660,10 @@ class _Parser:
             return ast.WhenBool(value=True)
         if self.accept("FALSE"):
             return ast.WhenBool(value=False)
-        negated = self.accept("NOT") is not None
         if isinstance(subject, bool) or _is_cond(subject):
-            return ast.WhenCond(cond=self.condition(), negated=negated)
+            # condition() parses NOT itself, so NOT binds tighter than AND/OR (#29).
+            return ast.WhenCond(cond=self.condition())
+        negated = self.accept("NOT") is not None
         value = self.expr()
         thru = self.expr() if self.accept("THRU", "THROUGH") else None
         return ast.WhenValue(value=value, thru=thru, negated=negated)

@@ -4,6 +4,7 @@ Expected stdout in these tests was produced by GnuCOBOL (cobolstudio/gnucobol im
 """
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -209,28 +210,7 @@ def test_size_error_flag_is_only_on_the_failing_step() -> None:
     assert flagged == ["COMPUTE"]
 
 
-# Temporary fixed-format copy of samples/loancalc/LOANCALC.cbl: the preprocessor does
-# not handle >>SOURCE FORMAT FREE yet (issue #44). Switch this test
-# to the real sample once that lands.
-_LOANCALC = _program(
-    """01 LOAN-IN.
-    05 BALANCE PIC S9(7)V99 COMP-3.
-    05 RATE PIC 9V999.
-    05 DAYS-LATE PIC 9(4).
-01 LOAN-OUT.
-    05 INTEREST PIC S9(7)V99 COMP-3.
-    05 LATE-FEE PIC S9(7)V99 COMP-3.
-    05 NEW-BALANCE PIC S9(5)V99 COMP-3.""",
-    """    ACCEPT LOAN-IN.
-    COMPUTE INTEREST ROUNDED = BALANCE * RATE.
-    IF DAYS-LATE > 30
-        COMPUTE LATE-FEE ROUNDED = BALANCE * 0.02
-    ELSE
-        MOVE 0 TO LATE-FEE
-    END-IF.
-    COMPUTE NEW-BALANCE ROUNDED = BALANCE + INTEREST + LATE-FEE.
-    DISPLAY LOAN-OUT WITH NO ADVANCING.""",
-)
+_LOANCALC = (Path(__file__).parents[3] / "samples" / "loancalc" / "LOANCALC.cbl").read_text()
 
 
 @pytest.mark.parametrize(
@@ -277,3 +257,44 @@ def test_accept_date_uses_a_fixed_clock() -> None:
     assert _stdout(data, procedure) == "260101 000000\n"
     trace = run(_compile(_program(data, procedure)), now=datetime(2026, 12, 10, 23, 59, 1))
     assert trace.outcome.stdout == "261210 235901\n"
+
+
+def test_all_string_literal_repeats_to_fill_receiver() -> None:
+    # Expected output recorded from GnuCOBOL (issue #45).
+    data = '01 F PIC X(4).\n01 G PIC X(5) VALUE ALL "XY".'
+    procedure = """    MOVE ALL "AB" TO F DISPLAY "[" F "]"
+    DISPLAY "[" G "]"
+    MOVE ALL "AB" TO G DISPLAY "[" G "]"
+    IF F = ALL "AB" DISPLAY "EQ" ELSE DISPLAY "NE" END-IF
+    IF G = ALL "AB" DISPLAY "EQ" ELSE DISPLAY "NE" END-IF
+    IF G = ALL "AC" DISPLAY "EQ" ELSE DISPLAY "NE" END-IF"""
+    assert _stdout(data, procedure) == "[ABAB]\n[XYXYX]\n[ABABA]\nEQ\nEQ\nNE\n"
+
+
+def test_move_numeric_to_alphanumeric_keeps_unsigned_digits() -> None:
+    # Expected output recorded from GnuCOBOL (issue #46).
+    data = """01 N PIC 9(3) VALUE 5.
+01 S PIC S9(3) VALUE -42.
+01 P PIC S9(3) COMP-3 VALUE -7.
+01 X PIC X(6).
+01 Y PIC X(2)."""
+    procedure = """    MOVE N TO X DISPLAY "[" X "]"
+    MOVE S TO X DISPLAY "[" X "]"
+    MOVE P TO X DISPLAY "[" X "]"
+    MOVE N TO Y DISPLAY "[" Y "]"
+    MOVE 12 TO X DISPLAY "[" X "]"
+    MOVE -3 TO X DISPLAY "[" X "]\""""
+    assert _stdout(data, procedure) == "[005   ]\n[042   ]\n[007   ]\n[00]\n[12    ]\n[3     ]\n"
+
+
+def test_evaluate_when_not_binds_tighter_than_and_or() -> None:
+    # GnuCOBOL prints OR-Y / AND-N (issue #29).
+    procedure = """    EVALUATE TRUE
+        WHEN NOT A = 1 OR B = 2 DISPLAY "OR-Y"
+        WHEN OTHER DISPLAY "OR-N"
+    END-EVALUATE
+    EVALUATE TRUE
+        WHEN NOT A = 1 AND B = 3 DISPLAY "AND-Y"
+        WHEN OTHER DISPLAY "AND-N"
+    END-EVALUATE"""
+    assert _stdout("01 A PIC 9 VALUE 1.\n01 B PIC 9 VALUE 2.", procedure) == "OR-Y\nAND-N\n"

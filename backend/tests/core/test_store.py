@@ -82,3 +82,26 @@ def test_gnucobol_move_and_compute_results() -> None:
     packed = _field("S9(5)V99", 7, 2, True, "COMP-3", 4)
     assert _stored(packed, "100000.005", True) == (Decimal("0.01"), True)  # COMPUTE ROUNDED
     assert _stored(packed, "100001.00", False) == (Decimal("1.00"), True)  # ADD overflow
+
+
+def test_wide_fields_keep_every_digit() -> None:
+    # Issue #27: the default 28-digit context corrupted or crashed on these.
+    # Values recorded from GnuCOBOL: COMPUTE then DISPLAY prints them unchanged.
+    wide = _field("S9(25)V9(5)", 30, 5, True)
+    assert _stored(wide, "1234567890123456789012345.12345", False) == (
+        Decimal("1234567890123456789012345.12345"),
+        False,
+    )
+    packed = _field("S9(31)V9(7)", 38, 7, True, usage="COMP-3", length=20)
+    assert _stored(packed, "-1234567890123456789012345678901.1234567", False) == (
+        Decimal("-1234567890123456789012345678901.1234567"),
+        False,
+    )
+
+
+def test_more_than_28_digits_truncates_high_order() -> None:
+    # GnuCOBOL: MOVE of +1234567890123456789012345.12345 to PIC 9(3) gives 345.
+    assert _stored(_field("9(3)", 3, 0, False), "1234567890123456789012345.12345", False) == (
+        Decimal(345),
+        True,
+    )

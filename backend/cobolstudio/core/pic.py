@@ -5,6 +5,8 @@ error messages follow GnuCOBOL 3.1.2 (the oracle), checked by tests:
 - X/A mixed with 9 is alphanumeric ("9X", "A9"); all A is alphabetic.
 - S only at the start, V at most once, neither with A/X.
 - Numeric fields hold at most 38 digits.
+- The expanded PICTURE is capped at 65535 characters (CS9001), checked
+  before any repeat is expanded.
 - Leading P (PP99, VPP99) scales right of the point: digits=2, scale=4.
 - Trailing P (99PP) needs a negative scale, which the contract forbids:
   CS9001. Edited pictures (Z * + - . , B 0 / $ CR DB) and N/1: CS9001.
@@ -20,9 +22,12 @@ from typing import Final
 from cobolstudio.contracts.common import Diagnostic, Pic, SrcLoc
 
 MAX_NUMERIC_DIGITS: Final = 38
+MAX_PIC_LENGTH: Final = 65535
+"""Studio cap on an expanded PICTURE, checked before expanding (#28)."""
 
 _REPEAT = re.compile(r"(.)\((\d+)\)")
 _SUPPORTED: Final = frozenset("9XASVP")
+_P_PLACEMENT = re.compile(r"(P*)9+(P*)")
 
 
 def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
@@ -37,8 +42,13 @@ def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
     text = raw.upper()
     expanded_parts: list[str] = []
     pos = 0
+    total = len(text)
     for match in _REPEAT.finditer(text):
-        count = int(match.group(2))
+        digits_text = match.group(2)
+        count = int(digits_text) if len(digits_text) <= 9 else MAX_PIC_LENGTH + 1
+        total += count - len(match.group(0))
+        if total > MAX_PIC_LENGTH:
+            return unsupported(f"PICTURE longer than {MAX_PIC_LENGTH} characters")
         if count == 0:
             return invalid("number or constant in parentheses must be greater than zero")
         expanded_parts.append(text[pos : match.start()] + match.group(1) * count)
@@ -73,7 +83,17 @@ def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
 
     p_count = pic.count("P")
     if p_count:
-        if pic.rfind("P") > pic.find("9"):
+        body = pic.removeprefix("S")
+        if "V" in body and body.index("V") > body.index("P"):
+            return invalid("V cannot follow a P which is after the decimal point")
+        placement = _P_PLACEMENT.fullmatch(body.replace("V", ""))
+        if placement is None:
+            return invalid("P must be at start or end of PICTURE string")
+        if placement.group(1) and placement.group(2):
+            return invalid(
+                "a P which is before the decimal point cannot follow a P which is after the decimal point"
+            )
+        if placement.group(2):
             return unsupported("P after 9 (scaling left of the decimal point)")
         scale = p_count + digits
     else:

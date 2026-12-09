@@ -240,3 +240,36 @@ def test_empty_source_produces_no_lines():
     result = preprocess(_bundle({"MAIN.cbl": ""}, "MAIN.cbl"))
     assert result.ok
     assert result.lines == []
+
+
+def test_source_format_free_directive_switches_to_free_format():
+    src = ">>SOURCE FORMAT FREE\nIDENTIFICATION DIVISION.\n*> a comment\n\n  PROGRAM-ID. X. *> tail\n"
+    result = preprocess(_bundle({"P.cbl": src}, "P.cbl"))
+    assert result.ok
+    assert _texts(result) == ["IDENTIFICATION DIVISION.", "  PROGRAM-ID. X. *> tail"]
+    assert result.lines[0].src == SrcLoc(file="P.cbl", line=2, col=1)
+
+
+def test_source_directive_variants_and_switch_back_to_fixed():
+    src = "      >>source is free\nDISPLAY 'A'.\n>>SOURCE FORMAT IS FIXED\n000100 DISPLAY 'B'.\n"
+    result = preprocess(_bundle({"P.cbl": src}, "P.cbl"))
+    assert _texts(result) == ["DISPLAY 'A'.", "DISPLAY 'B'."]
+    assert result.lines[1].src == SrcLoc(file="P.cbl", line=4, col=8)
+
+
+def test_free_format_has_no_72_column_limit():
+    long_line = "DISPLAY " + '"' + "X" * 80 + '".'
+    result = preprocess(_bundle({"P.cbl": ">>SOURCE FREE\n" + long_line}, "P.cbl"))
+    assert _texts(result) == [long_line]
+
+
+def test_copybook_inherits_free_format():
+    files = {"P.cbl": ">>SOURCE FREE\nCOPY BOOK.\n", "BOOK.cpy": "01 A PIC X.\n"}
+    result = preprocess(_bundle(files, "P.cbl"))
+    assert _texts(result) == ["01 A PIC X."]
+    assert result.lines[0].src == SrcLoc(file="BOOK.cpy", line=1, col=1)
+
+
+def test_source_directive_after_sequence_number():
+    result = preprocess(_bundle({"P.cbl": "000100 >>SOURCE FREE\nDISPLAY 'A'.\n"}, "P.cbl"))
+    assert _texts(result) == ["DISPLAY 'A'."]

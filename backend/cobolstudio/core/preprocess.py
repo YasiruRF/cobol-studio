@@ -1,9 +1,12 @@
-"""Fixed-format preprocessor and COPY expansion.
+"""Fixed/free-format preprocessor and COPY expansion.
 
 Parses COBOL fixed-format source (cols 1-6 sequence area, col 7 indicator,
 cols 8-72 code area), removes comments and blank lines, joins continuation
 lines, expands COPY directives recursively, and stamps every output line
 with a SrcLoc mapping back to the original program source or copybook.
+A ``>>SOURCE [FORMAT] [IS] FREE|FIXED`` directive switches the reference
+format for the lines that follow (free format: no sequence/indicator areas,
+no 72-column limit, ``*>`` comments).
 
 Owner: Lead. Output is internal to core; feeds the lexer (C-02).
 """
@@ -30,6 +33,13 @@ _COPY_RE = re.compile(
     re.IGNORECASE,
 )
 
+# >>SOURCE [FORMAT] [IS] FREE|FIXED, as the first non-blank text on a line.
+# Accepted in any column (GnuCOBOL in fixed mode only honours it from col 8).
+_SOURCE_DIRECTIVE_RE = re.compile(
+    r"^>>\s*SOURCE(?:\s+FORMAT)?(?:\s+IS)?\s+(FREE|FIXED)\b",
+    re.IGNORECASE,
+)
+
 # Copybook extensions tried, in order, when resolving a COPY name.
 _COPY_EXTENSIONS: tuple[str, ...] = ("", ".cpy", ".COPY", ".cbl", ".CBL", ".cob", ".COB")
 
@@ -43,6 +53,9 @@ class ProcessedLine:
 
     src: SrcLoc
     """Location in the ORIGINAL source (program or copybook)."""
+
+    free: bool = False
+    """True when the line was read in free format (copybooks inherit it)."""
 
 
 @dataclass(frozen=True)
@@ -68,7 +81,7 @@ def preprocess(bundle: SourceBundle) -> PreprocessResult:
     """
     main_text = bundle.files.get(bundle.main, "")
     diagnostics: list[Diagnostic] = []
-    lines = _parse_fixed_format(main_text, bundle.main, diagnostics)
+    lines = _parse_source(main_text, bundle.main, diagnostics)
     expanded = _expand_copy(lines, bundle.files, diagnostics)
     return PreprocessResult(
         ok=not any(d.severity == "error" for d in diagnostics),
@@ -77,8 +90,16 @@ def preprocess(bundle: SourceBundle) -> PreprocessResult:
     )
 
 
-def _parse_fixed_format(text: str, file: str, diagnostics: list[Diagnostic]) -> list[ProcessedLine]:
-    """Split raw source into logical fixed-format code lines.
+def _parse_source(
+    text: str, file: str, diagnostics: list[Diagnostic], free: bool = False
+) -> list[ProcessedLine]:
+    """Split raw source into logical code lines, starting in fixed format.
+
+    ``>>SOURCE`` directive lines switch format and are dropped. Free-format
+    lines keep the whole line (SrcLoc col 1); whole-line ``*>`` comments and
+    blank lines are dropped (the lexer drops inline ``*>`` comments).
+
+    Fixed format:
 
     - Cols 1-6 (sequence area) are dropped.
     - Col 7 indicator: '*' or '/' = comment (dropped); 'D'/'d' = debugging
@@ -99,6 +120,19 @@ def _parse_fixed_format(text: str, file: str, diagnostics: list[Diagnostic]) -> 
     lines: list[ProcessedLine] = []
     for lineno, raw in enumerate(text.splitlines(), start=1):
         raw = raw.expandtabs(8)
+        directive = _SOURCE_DIRECTIVE_RE.match(raw.lstrip())
+        if directive is None and not free:
+            directive = _SOURCE_DIRECTIVE_RE.match(raw[INDICATOR_COL - 1 :].lstrip())
+        if directive is not None:
+            free = directive.group(1).upper() == "FREE"
+            continue
+
+        if free:
+            stripped = raw.strip()
+            if stripped and not stripped.startswith("*>"):
+                lines.append(ProcessedLine(text=raw, src=SrcLoc(file=file, line=lineno, col=1), free=True))
+            continue
+
         if len(raw) < CODE_START:
             # No code area at all; nothing to keep.
             continue
@@ -134,12 +168,12 @@ def _parse_fixed_format(text: str, file: str, diagnostics: list[Diagnostic]) -> 
                     joined = previous.text + cont[1:]
                 else:
                     joined = previous.text.rstrip() + cont
-                lines[-1] = ProcessedLine(text=joined, src=previous.src)
+                lines[-1] = ProcessedLine(text=joined, src=previous.src, free=previous.free)
                 continue
 
         lines.append(ProcessedLine(text=code_area, src=SrcLoc(file=file, line=lineno, col=CODE_START)))
 
-    return [ProcessedLine(text=line.text.rstrip(), src=line.src) for line in lines]
+    return [ProcessedLine(text=line.text.rstrip(), src=line.src, free=line.free) for line in lines]
 
 
 def _open_quote(code: str) -> str | None:
@@ -203,7 +237,7 @@ def _expand_copy(
 
             expanding.add(copy_key)
             try:
-                copybook_lines = _parse_fixed_format(copybook_text, resolved_name, diagnostics)
+                copybook_lines = _parse_source(copybook_text, resolved_name, diagnostics, free=line.free)
                 result.extend(_expand(copybook_lines))
             finally:
                 expanding.discard(copy_key)

@@ -195,3 +195,11 @@ def test_failed_compile_removes_its_temp_dir(
     with pytest.raises((adapters.CompileError, subprocess.TimeoutExpired)):
         adapters._compile(target, fake)
     assert not out.exists()
+
+
+@pytest.mark.parametrize("stdout", [b"", b"   \n"])
+def test_empty_stdout_is_invalid_output(stdout: bytes) -> None:
+    # Issue #30: exit 0 with no JSON used to parse as {} and report "ok".
+    completed = subprocess.CompletedProcess(["x"], 0, stdout, b"")
+    status, outputs, detail = adapters._from_process(completed, _mapping())
+    assert (status, outputs, detail) == ("invalid_output", None, "stdout is not JSON")
