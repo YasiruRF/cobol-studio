@@ -46,3 +46,15 @@ select,
 textarea {
   font: inherit;
 }
+
+/* Monaco line decorations. Monaco strips "/" and brackets from decoration class names, so these
+   can't be Tailwind utilities like bg-warn/10. Colours match the theme tokens above. */
+.cs-run-line {
+  background: rgb(245 158 11 / 0.1);
+}
+.cs-run-gutter {
+  border-left: 2px solid #f59e0b;
+}
+.cs-focus-line {
+  background: rgb(59 130 246 / 0.15);
+}

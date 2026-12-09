@@ -102,7 +102,7 @@ export function RuleCatalogue() {
     if (!sample || loading) return;
     setLoading(true);
     try {
-      setCatalogue(await api.rules({ program_id: await ensureCompiled(sample) }));
+      setCatalogue(await api.rules({ program_id: await ensureCompiled() }));
     } catch (err) {
       notify(...describeFailure("Rule proposals", err));
     } finally {
