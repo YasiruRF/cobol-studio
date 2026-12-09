@@ -452,3 +452,10 @@ def test_occurs_count_must_be_a_positive_integer(count: str):
     result = compile_bundle(SourceBundle(files={"P.cbl": source}, main="P.cbl"))
     assert not result.ok
     assert any(d.code == "CS2001" and "positive integer" in d.message for d in result.diagnostics)
+
+
+def test_divide_remainder_without_giving_is_a_syntax_error():
+    # GnuCOBOL rejects this too (issue #33).
+    result = _parse(*HEADER, "PROCEDURE DIVISION.", "DIVIDE A INTO B REMAINDER R.")
+    assert "CS2001" in _codes(result)
+    assert any("REMAINDER requires GIVING" in d.message for d in result.diagnostics)
