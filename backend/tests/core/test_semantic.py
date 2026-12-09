@@ -83,6 +83,7 @@ def test_valid_references_produce_no_diagnostics():
             "MOVE AL(1:2) TO N(2:1)",
             "MOVE R1 TO N",
             "MOVE 'AB' TO N",
+            "MOVE N TO AL",
             "MOVE HIGH-VALUES TO N",
             "COMPUTE N = E(1) + D * 2",
             "ADD 1 TO N",
@@ -133,6 +134,7 @@ def test_valid_references_produce_no_diagnostics():
         ("MOVE ZERO TO AB", "CS3016", "invalid MOVE statement"),
         ("MOVE 12 TO AB", "CS3016", "invalid MOVE statement"),
         ("MOVE N TO AB", "CS3016", "invalid MOVE statement"),
+        ("MOVE D TO AL", "CS3016", "invalid MOVE statement"),
         ("PERFORM NOPE", "CS3010", "'NOPE' is not defined"),
         ("PERFORM P0 THRU NOPE2", "CS3010", "'NOPE2' is not defined"),
         (

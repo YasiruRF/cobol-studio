@@ -462,6 +462,12 @@ class _Checker:
             and source_item.pic is not None
             and source_item.pic.category == "ALPHABETIC"
         )
+        source_fraction = (
+            isinstance(source_item, DataItem)
+            and _is_numeric(source_item)
+            and source_item.pic is not None
+            and source_item.pic.scale > 0
+        )
         for target in stmt.targets:
             item = self.data(target)
             if item is None or item.pic is None:
@@ -473,6 +479,14 @@ class _Checker:
                     "MOVE of figurative constant SPACE to numeric item used",
                     target.src,
                     "MOVE ZERO to clear a numeric item",
+                )
+            elif category == "ALPHANUMERIC" and source_fraction:
+                self.report(
+                    "CS3016",
+                    "invalid MOVE statement",
+                    target.src,
+                    "a numeric item with decimal places cannot be moved to an alphanumeric item;"
+                    " MOVE it to a numeric-edited item first",
                 )
             elif (category == "ALPHABETIC" and (source_numeric or source_zero)) or (
                 category == "NUMERIC" and source_alphabetic
