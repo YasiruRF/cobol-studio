@@ -11,6 +11,8 @@ const PATHS = {
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z",
   arrowRight: "M5 12h12M13 7l5 5-5 5",
   chevronDown: "M6 9l6 6 6-6",
+  download: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
 } as const;
 
 export type IconName = keyof typeof PATHS;
