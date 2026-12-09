@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cobolstudio.contracts.api import ApiError
+from cobolstudio.contracts.common import Diagnostic
 
 log = logging.getLogger(__name__)
 
@@ -21,10 +22,12 @@ MAX_BODY_BYTES = 1_000_000
 class ApiException(Exception):
     """Raise from a route to return an ApiError with this HTTP status."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(
+        self, status: int, code: str, message: str, diagnostics: list[Diagnostic] | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
-        self.error = ApiError(code=code, message=message)
+        self.error = ApiError(code=code, message=message, diagnostics=list(diagnostics or []))
 
 
 def error_response(status: int, code: str, message: str) -> JSONResponse:
