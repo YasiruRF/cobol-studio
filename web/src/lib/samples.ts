@@ -1,16 +1,52 @@
 // Server-only: reads COBOL samples from the repo's samples/ folder at build/prerender time.
-// Each sub-folder with a .cbl file becomes one sample (e.g. samples/loancalc/ once E-01 lands).
+// Each sub-folder with a .cbl file becomes one sample. A folder that also has mapping.json and a
+// <folder>.py port (samples/loancalc/) gets an EDGECASE request: COBOL reference vs the Python port.
+// Local switch: EDGECASE_REFERENCE=port uses <folder>_fixed.py as the reference instead of COBOL, so
+// EDGECASE works without Docker (the COBOL side runs GnuCOBOL in a container). Never use it for the demo.
 import fs from "node:fs";
 import path from "node:path";
-import type { SourceBundle } from "@/types/contracts";
+import type { AdapterSpec, EdgecaseRunRequest, Mapping, SourceBundle } from "@/types/contracts";
 
 export interface Sample {
   id: string;
   source: SourceBundle;
+  edgecase: EdgecaseRunRequest | null;
 }
 
-const SAMPLES_DIR = path.join(process.cwd(), "..", "samples");
+const SAMPLES = "samples";
+const SAMPLES_DIR = path.join(process.cwd(), "..", SAMPLES);
 const SOURCE_EXT = /\.(cbl|cob|cpy)$/i;
+const MAX_CASES = 50;
+const PORT_REFERENCE = process.env.EDGECASE_REFERENCE === "port";
+
+function edgecaseRequest(dir: string, folder: string, main: string): EdgecaseRunRequest | null {
+  const port = `${folder}.py`;
+  const fixedPort = `${folder}_fixed.py`;
+  const mappingFile = path.join(dir, "mapping.json");
+  if (!fs.existsSync(mappingFile) || !fs.existsSync(path.join(dir, port))) return null;
+  if (PORT_REFERENCE && !fs.existsSync(path.join(dir, fixedPort))) return null;
+  const mapping = JSON.parse(fs.readFileSync(mappingFile, "utf-8")) as Mapping;
+  // The API only runs files under samples/, addressed relative to the repo root (backend api/guard.py).
+  const rel = (f: string) => `${SAMPLES}/${folder}/${f}`;
+  const command = (f: string): AdapterSpec => ({ name: f, kind: "command", command: ["python", rel(f)] });
+  return {
+    reference: PORT_REFERENCE
+      ? command(fixedPort)
+      : {
+          name: `${path.parse(main).name} (COBOL)`,
+          kind: "cobol",
+          cobol: {
+            program: rel(main),
+            input_record: mapping.input_layout.name,
+            output_record: mapping.output_layout.name,
+          },
+        },
+    candidate: command(port),
+    mapping,
+    // The API's default of 500 cases can outrun its 120 s budget (each case starts a process); keep it interactive.
+    max_cases: MAX_CASES,
+  };
+}
 
 export function loadSamples(): Sample[] {
   if (!fs.existsSync(SAMPLES_DIR)) return [];
@@ -24,7 +60,7 @@ export function loadSamples(): Sample[] {
       if (programs.length === 0) return null;
       const main = programs.find((f) => f.toLowerCase().startsWith(d.name.toLowerCase())) ?? programs[0];
       const files = Object.fromEntries(names.map((f) => [f, fs.readFileSync(path.join(dir, f), "utf-8")]));
-      return { id: main, source: { main, files } };
+      return { id: main, source: { main, files }, edgecase: edgecaseRequest(dir, d.name, main) };
     })
     .filter((s): s is Sample => s !== null);
 }
