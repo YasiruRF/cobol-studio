@@ -429,3 +429,10 @@ def test_missing_identification_division():
     result = _parse("PROCEDURE DIVISION.")
     assert result.program is None and not result.ok
     assert _codes(result) == ["CS2001"]
+
+
+def test_divide_remainder_without_giving_is_a_syntax_error():
+    # GnuCOBOL rejects this too (issue #33).
+    result = _parse(*HEADER, "PROCEDURE DIVISION.", "DIVIDE A INTO B REMAINDER R.")
+    assert "CS2001" in _codes(result)
+    assert any("REMAINDER requires GIVING" in d.message for d in result.diagnostics)

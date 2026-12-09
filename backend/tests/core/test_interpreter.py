@@ -4,6 +4,7 @@ Expected stdout in these tests was produced by GnuCOBOL (cobolstudio/gnucobol im
 """
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -209,28 +210,7 @@ def test_size_error_flag_is_only_on_the_failing_step() -> None:
     assert flagged == ["COMPUTE"]
 
 
-# Temporary fixed-format copy of samples/loancalc/LOANCALC.cbl: the preprocessor does
-# not handle >>SOURCE FORMAT FREE yet (issue #44). Switch this test
-# to the real sample once that lands.
-_LOANCALC = _program(
-    """01 LOAN-IN.
-    05 BALANCE PIC S9(7)V99 COMP-3.
-    05 RATE PIC 9V999.
-    05 DAYS-LATE PIC 9(4).
-01 LOAN-OUT.
-    05 INTEREST PIC S9(7)V99 COMP-3.
-    05 LATE-FEE PIC S9(7)V99 COMP-3.
-    05 NEW-BALANCE PIC S9(5)V99 COMP-3.""",
-    """    ACCEPT LOAN-IN.
-    COMPUTE INTEREST ROUNDED = BALANCE * RATE.
-    IF DAYS-LATE > 30
-        COMPUTE LATE-FEE ROUNDED = BALANCE * 0.02
-    ELSE
-        MOVE 0 TO LATE-FEE
-    END-IF.
-    COMPUTE NEW-BALANCE ROUNDED = BALANCE + INTEREST + LATE-FEE.
-    DISPLAY LOAN-OUT WITH NO ADVANCING.""",
-)
+_LOANCALC = (Path(__file__).parents[3] / "samples" / "loancalc" / "LOANCALC.cbl").read_text()
 
 
 @pytest.mark.parametrize(
@@ -293,3 +273,16 @@ def test_move_numeric_to_alphanumeric_keeps_unsigned_digits() -> None:
     MOVE 12 TO X DISPLAY "[" X "]"
     MOVE -3 TO X DISPLAY "[" X "]\""""
     assert _stdout(data, procedure) == "[005   ]\n[042   ]\n[007   ]\n[00]\n[12    ]\n[3     ]\n"
+
+
+def test_evaluate_when_not_binds_tighter_than_and_or() -> None:
+    # GnuCOBOL prints OR-Y / AND-N (issue #29).
+    procedure = """    EVALUATE TRUE
+        WHEN NOT A = 1 OR B = 2 DISPLAY "OR-Y"
+        WHEN OTHER DISPLAY "OR-N"
+    END-EVALUATE
+    EVALUATE TRUE
+        WHEN NOT A = 1 AND B = 3 DISPLAY "AND-Y"
+        WHEN OTHER DISPLAY "AND-N"
+    END-EVALUATE"""
+    assert _stdout("01 A PIC 9 VALUE 1.\n01 B PIC 9 VALUE 2.", procedure) == "OR-Y\nAND-N\n"
