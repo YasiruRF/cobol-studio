@@ -24,7 +24,7 @@ export function toMarkdown(catalogue: Catalogue): string {
     const cites = r.citations.map((c) => (c.src ? `${c.src.file}:${c.src.line}` : c.step != null ? `step ${c.step + 1}` : c.ref)).join(", ");
     lines.push(`- **${r.status ?? "proposed"}** · ${r.paragraph}: ${r.statement}${cites ? ` (${cites})` : ""}`);
     if (r.reviewer_note) lines.push(`  - Note: ${r.reviewer_note}`);
-    if (r.verified === false) lines.push("  - Unverified: its citations didn't match the source.");
+    if (!(r.verified ?? false)) lines.push("  - Unverified: its citations didn't match the source.");
   }
   return lines.join("\n") + "\n";
 }
@@ -37,7 +37,7 @@ function RuleRow({ rule, onChange }: { rule: BusinessRule; onChange: (r: Busines
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={`rounded px-1.5 text-2xs ${STATUS_STYLE[status]}`}>{status}</span>
         <span className="font-mono text-2xs text-fg-muted">{rule.paragraph}</span>
-        {rule.verified === false && (
+        {!(rule.verified ?? false) && (
           <span className="rounded bg-warn/15 px-1.5 text-2xs text-warn" title="Its citations didn't match the source">
             Unverified
           </span>

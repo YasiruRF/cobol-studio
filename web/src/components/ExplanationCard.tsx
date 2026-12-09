@@ -43,7 +43,7 @@ function ClaimRow({ claim }: { claim: Claim }) {
         >
           {isFact ? "Fact" : "Interpretation"}
         </span>
-        {claim.verified === false && (
+        {!(claim.verified ?? false) && (
           <span className="rounded bg-warn/15 px-1.5 text-2xs text-warn" title="Its citations didn't match the source or trace">
             Unverified
           </span>
