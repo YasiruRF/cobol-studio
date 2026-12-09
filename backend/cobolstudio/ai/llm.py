@@ -24,7 +24,25 @@ class AiOutputError(RuntimeError):
 
 
 class AiUpstreamError(RuntimeError):
-    """The model service failed (network, quota, auth). Details are not exposed to API users."""
+    """The model service failed (network, quota, auth). Details are not exposed to API users.
+
+    `transient` marks failures worth a retry after a pause: HTTP 429 / 5xx and timeouts.
+    """
+
+    def __init__(self, message: str, *, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
+
+
+_TRANSIENT_STATUS = {429, 500, 502, 503, 504}
+
+
+def is_transient(exc: BaseException) -> bool:
+    """True for timeouts and for errors carrying a retryable HTTP status (google-genai APIError.code)."""
+    if isinstance(exc, TimeoutError):
+        return True
+    code = getattr(exc, "code", None)
+    return isinstance(code, int) and code in _TRANSIENT_STATUS
 
 
 class ModelClient(Protocol):
@@ -46,7 +64,7 @@ class AdkModelClient:
                 asyncio.wait_for(self._run(api_key, agent, instruction, prompt, tools), TIMEOUT_S)
             )
         except Exception as exc:
-            raise AiUpstreamError(type(exc).__name__) from exc
+            raise AiUpstreamError(type(exc).__name__, transient=is_transient(exc)) from exc
 
     async def _run(
         self, api_key: str, agent: str, instruction: str, prompt: str, tools: list[Callable[..., Any]]

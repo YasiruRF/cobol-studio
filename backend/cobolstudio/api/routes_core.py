@@ -19,6 +19,7 @@ from cobolstudio.ai.code_analyst import CacheMissError
 from cobolstudio.ai.config import MissingApiKeyError
 from cobolstudio.ai.failure_analyst import FailureAnalyst
 from cobolstudio.ai.llm import AiOutputError, AiUpstreamError
+from cobolstudio.ai.ratelimit import AiRateLimitedError
 from cobolstudio.ai.tools import GroundingContext, ToolError
 from cobolstudio.contracts.api import (
     CompileRequest,
@@ -146,6 +147,13 @@ def _ai_cases(req: EdgecaseRunRequest, config: Config, client: Client) -> list[T
     analyst = FailureAnalyst(client, config, ResponseCache(config.cache_dir))
     try:
         return analyst.propose_cases(ctx, max_cases=min(MAX_AI_CASES, req.max_cases)).cases
-    except (MissingApiKeyError, CacheMissError, AiOutputError, AiUpstreamError, ToolError) as exc:
+    except (
+        MissingApiKeyError,
+        CacheMissError,
+        AiOutputError,
+        AiUpstreamError,
+        AiRateLimitedError,
+        ToolError,
+    ) as exc:
         log.warning("AI cases skipped, running boundary cases only: %s", type(exc).__name__)
         return []
