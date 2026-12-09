@@ -1,10 +1,10 @@
 /* AUTO-GENERATED from contracts/schema by 'npm run gen:types'. DO NOT EDIT. */
 
-export interface COBOLStudioContractsV020 {
+export interface COBOLStudioContractsV030 {
   [k: string]: unknown;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Accept".
  */
 export interface Accept {
@@ -16,7 +16,7 @@ export interface Accept {
 /**
  * A location in ORIGINAL source (after COPY expansion, mapped back).
  *
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "SrcLoc".
  */
 export interface SrcLoc {
@@ -26,7 +26,7 @@ export interface SrcLoc {
   line: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Ref".
  */
 export interface Ref {
@@ -42,7 +42,7 @@ export interface Ref {
   subscripts?: (Ref | LitExpr | BinOp | Neg)[];
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "LitExpr".
  */
 export interface LitExpr {
@@ -50,7 +50,7 @@ export interface LitExpr {
   value: NumLit | StrLit | FigLit;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "NumLit".
  */
 export interface NumLit {
@@ -58,15 +58,19 @@ export interface NumLit {
   value: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "StrLit".
  */
 export interface StrLit {
+  /**
+   * ALL "lit": repeat to fill the receiver (v0.3.0)
+   */
+  all?: boolean;
   kind?: "str";
   value: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "FigLit".
  */
 export interface FigLit {
@@ -75,7 +79,7 @@ export interface FigLit {
   value: "ZERO" | "SPACE" | "HIGH-VALUE" | "LOW-VALUE" | "QUOTE";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "BinOp".
  */
 export interface BinOp {
@@ -85,7 +89,7 @@ export interface BinOp {
   right: Ref | LitExpr | BinOp | Neg;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Neg".
  */
 export interface Neg {
@@ -93,7 +97,7 @@ export interface Neg {
   operand: Ref | LitExpr | BinOp | Neg;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "AdapterSpec".
  */
 export interface AdapterSpec {
@@ -111,7 +115,7 @@ export interface AdapterSpec {
   timeout_ms?: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "CobolTarget".
  */
 export interface CobolTarget {
@@ -131,7 +135,7 @@ export interface CobolTarget {
   program: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "ApiError".
  */
 export interface ApiError {
@@ -140,7 +144,7 @@ export interface ApiError {
   message: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Diagnostic".
  */
 export interface Diagnostic {
@@ -154,7 +158,7 @@ export interface Diagnostic {
   src?: SrcLoc | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "ArithTarget".
  */
 export interface ArithTarget {
@@ -162,7 +166,7 @@ export interface ArithTarget {
   rounded?: boolean;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "BasicBlock".
  */
 export interface BasicBlock {
@@ -174,7 +178,7 @@ export interface BasicBlock {
   terminator: Jump | Branch | ParaEnd | Stop;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Move".
  */
 export interface Move {
@@ -189,7 +193,7 @@ export interface Move {
 /**
  * COMPUTE and the arithmetic verbs, all normalised to target := expr.
  *
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Compute".
  */
 export interface Compute {
@@ -204,7 +208,7 @@ export interface Compute {
   verb?: "COMPUTE" | "ADD" | "SUBTRACT" | "MULTIPLY" | "DIVIDE";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "PerformCall".
  */
 export interface PerformCall {
@@ -214,7 +218,7 @@ export interface PerformCall {
   thru?: string | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Display".
  */
 export interface Display {
@@ -224,7 +228,7 @@ export interface Display {
   src: SrcLoc;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "SetTrue".
  */
 export interface SetTrue {
@@ -236,7 +240,7 @@ export interface SetTrue {
   src: SrcLoc;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Initialize".
  */
 export interface Initialize {
@@ -245,7 +249,7 @@ export interface Initialize {
   targets: Ref[];
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Jump".
  */
 export interface Jump {
@@ -257,7 +261,7 @@ export interface Jump {
   target: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Branch".
  */
 export interface Branch {
@@ -268,7 +272,7 @@ export interface Branch {
   src?: SrcLoc | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Cmp".
  */
 export interface Cmp {
@@ -278,7 +282,7 @@ export interface Cmp {
   right: Ref | LitExpr | BinOp | Neg;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "CondName".
  */
 export interface CondName {
@@ -289,7 +293,7 @@ export interface CondName {
   kind?: "cond88";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "ClassTest".
  */
 export interface ClassTest {
@@ -298,7 +302,7 @@ export interface ClassTest {
   test: "NUMERIC" | "ALPHABETIC" | "POSITIVE" | "NEGATIVE" | "ZERO";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Logic".
  */
 export interface Logic {
@@ -313,7 +317,7 @@ export interface Logic {
   ];
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Not".
  */
 export interface Not {
@@ -323,14 +327,14 @@ export interface Not {
 /**
  * True if the LAST arithmetic instr in this block raised a size error.
  *
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "SizeError".
  */
 export interface SizeError {
   kind?: "size_error";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "ParaEnd".
  */
 export interface ParaEnd {
@@ -341,7 +345,7 @@ export interface ParaEnd {
   op?: "PARA_END";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Stop".
  */
 export interface Stop {
@@ -350,7 +354,7 @@ export interface Stop {
   src?: SrcLoc | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "BusinessRule".
  */
 export interface BusinessRule {
@@ -374,7 +378,7 @@ export interface BusinessRule {
   verified?: boolean;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Citation".
  */
 export interface Citation {
@@ -393,7 +397,7 @@ export interface Citation {
   step?: number | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "CaseResult".
  */
 export interface CaseResult {
@@ -404,7 +408,7 @@ export interface CaseResult {
   verdict: "match" | "mismatch" | "error";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Execution".
  */
 export interface Execution {
@@ -427,7 +431,7 @@ export interface Execution {
   trace_ref?: string | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Discrepancy".
  */
 export interface Discrepancy {
@@ -449,7 +453,7 @@ export interface Discrepancy {
   id: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Claim".
  */
 export interface Claim {
@@ -459,14 +463,14 @@ export interface Claim {
   verified?: boolean;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "CompileRequest".
  */
 export interface CompileRequest {
   source: SourceBundle;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "SourceBundle".
  */
 export interface SourceBundle {
@@ -482,7 +486,7 @@ export interface SourceBundle {
   main: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "CompileResult".
  */
 export interface CompileResult {
@@ -491,7 +495,7 @@ export interface CompileResult {
   program?: Program | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Program".
  */
 export interface Program {
@@ -508,7 +512,7 @@ export interface Program {
   storage_size: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Condition88".
  */
 export interface Condition88 {
@@ -525,7 +529,7 @@ export interface Condition88 {
 /**
  * One entry in DATA DIVISION. Group items have pic=None and children.
  *
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "DataItem".
  */
 export interface DataItem {
@@ -559,7 +563,7 @@ export interface DataItem {
 /**
  * Parsed PICTURE clause. Example: raw="S9(7)V99" -> digits=9, scale=2, signed=True.
  *
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Pic".
  */
 export interface Pic {
@@ -576,7 +580,7 @@ export interface Pic {
   signed?: boolean;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Paragraph".
  */
 export interface Paragraph {
@@ -590,7 +594,7 @@ export interface Paragraph {
   src: SrcLoc;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "EdgecaseRun".
  */
 export interface EdgecaseRun {
@@ -608,7 +612,7 @@ export interface EdgecaseRun {
   summary: RunSummary;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "TestCase".
  */
 export interface TestCase {
@@ -631,7 +635,7 @@ export interface TestCase {
   target_field?: string | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "LintFinding".
  */
 export interface LintFinding {
@@ -645,7 +649,7 @@ export interface LintFinding {
   severity: "high" | "medium" | "low";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RunSummary".
  */
 export interface RunSummary {
@@ -658,7 +662,7 @@ export interface RunSummary {
   total: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "EdgecaseRunRequest".
  */
 export interface EdgecaseRunRequest {
@@ -670,7 +674,7 @@ export interface EdgecaseRunRequest {
   seed?: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Mapping".
  */
 export interface Mapping {
@@ -683,7 +687,7 @@ export interface Mapping {
   output_layout: RecordLayout;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "FieldMapping".
  */
 export interface FieldMapping {
@@ -699,7 +703,7 @@ export interface FieldMapping {
   json_type?: "number" | "integer" | "string" | "boolean";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RecordLayout".
  */
 export interface RecordLayout {
@@ -719,7 +723,7 @@ export interface RecordLayout {
   src?: SrcLoc | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "LayoutField".
  */
 export interface LayoutField {
@@ -751,7 +755,7 @@ export interface LayoutField {
   usage?: "DISPLAY" | "COMP" | "COMP-3";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "ExplainRequest".
  */
 export interface ExplainRequest {
@@ -766,7 +770,7 @@ export interface ExplainRequest {
   trace_id?: string | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Explanation".
  */
 export interface Explanation {
@@ -783,7 +787,7 @@ export interface Explanation {
   target_kind: "paragraph" | "field" | "diagnostic" | "discrepancy" | "program";
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "FieldChange".
  */
 export interface FieldChange {
@@ -798,7 +802,7 @@ export interface FieldChange {
   name: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Health".
  */
 export interface Health {
@@ -808,7 +812,7 @@ export interface Health {
   version: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "LayoutRequest".
  */
 export interface LayoutRequest {
@@ -819,7 +823,7 @@ export interface LayoutRequest {
   source: SourceBundle;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "LayoutResponse".
  */
 export interface LayoutResponse {
@@ -827,7 +831,7 @@ export interface LayoutResponse {
   layout?: RecordLayout | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RegressionSuite".
  */
 export interface RegressionSuite {
@@ -845,7 +849,7 @@ export interface RegressionSuite {
   suite_version?: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RuleCatalogue".
  */
 export interface RuleCatalogue {
@@ -853,7 +857,7 @@ export interface RuleCatalogue {
   rules?: BusinessRule[];
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RulesRequest".
  */
 export interface RulesRequest {
@@ -864,7 +868,7 @@ export interface RulesRequest {
   program_id: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RunOutcome".
  */
 export interface RunOutcome {
@@ -875,7 +879,7 @@ export interface RunOutcome {
   steps?: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RuntimeErr".
  */
 export interface RuntimeErr {
@@ -884,7 +888,7 @@ export interface RuntimeErr {
   src?: SrcLoc | null;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RunRequest".
  */
 export interface RunRequest {
@@ -894,7 +898,7 @@ export interface RunRequest {
   step_limit?: number;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "RunResponse".
  */
 export interface RunResponse {
@@ -903,7 +907,7 @@ export interface RunResponse {
   trace_id: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "Trace".
  */
 export interface Trace {
@@ -919,7 +923,7 @@ export interface Trace {
   trace_version?: string;
 }
 /**
- * This interface was referenced by `COBOLStudioContractsV020`'s JSON-Schema
+ * This interface was referenced by `COBOLStudioContractsV030`'s JSON-Schema
  * via the `definition` "TraceEvent".
  */
 export interface TraceEvent {

@@ -1,5 +1,5 @@
 {
-  "ir_version": "0.2.0",
+  "ir_version": "0.3.0",
   "program_id": "LOANCALC",
   "source_files": [
     "LOANCALC.cbl"
@@ -106,7 +106,8 @@
                   "kind": "lit",
                   "value": {
                     "kind": "str",
-                    "value": "INTEREST: "
+                    "value": "INTEREST: ",
+                    "all": false
                   }
                 },
                 {

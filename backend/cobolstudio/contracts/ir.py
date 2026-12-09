@@ -29,6 +29,7 @@ class NumLit(Strict):
 class StrLit(Strict):
     kind: Literal["str"] = "str"
     value: str
+    all: bool = Field(default=False, description='ALL "lit": repeat to fill the receiver (v0.3.0)')
 
 
 class FigLit(Strict):
