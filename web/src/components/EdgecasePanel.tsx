@@ -81,13 +81,28 @@ function ResultBar({ matched, mismatched, errored, total, running }: Record<"mat
 }
 
 export function EdgecasePanel() {
-  const { edgecaseRun, explanation, explain, explaining, origin, busy, sample, suite, suiteCheck, saveRegression, rerunSuite } =
-    useStudio();
+  const {
+    edgecaseRun,
+    explanation,
+    explain,
+    explaining,
+    origin,
+    busy,
+    sample,
+    suite,
+    suiteCheck,
+    saveRegression,
+    rerunSuite,
+    selected,
+    drillDown,
+  } = useStudio();
   const { summary } = edgecaseRun;
   const [hidden, setHidden] = useState<ReadonlySet<DiscrepancyClass>>(new Set());
   const allDiscrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
   const discrepancies = allDiscrepancies.filter((d) => !hidden.has(d.class));
   const failingSaved = new Set(suiteCheck?.failing);
+  const open = allDiscrepancies.find((d) => d.id === selected);
+  const openCase = open && edgecaseRun.cases.find((c) => c.id === open.case_id);
   const toggleClass = (cls: DiscrepancyClass) =>
     setHidden((h) => {
       const next = new Set(h);
@@ -194,7 +209,13 @@ export function EdgecasePanel() {
           </thead>
           <tbody className="font-mono tabular-nums">
             {discrepancies.map((d) => (
-              <tr key={d.id} className="border-t border-line" title={d.detail}>
+              <tr
+                key={d.id}
+                onClick={() => drillDown(d)}
+                aria-selected={d.id === selected}
+                className={`cursor-pointer border-t border-line ${d.id === selected ? "bg-surface-raised" : "hover:bg-surface-raised/60"}`}
+                title={d.detail}
+              >
                 <td className="py-1">
                   <ClassChip cls={d.class} />
                   {failingSaved.has(d.case_id) && (
@@ -203,13 +224,20 @@ export function EdgecasePanel() {
                     </span>
                   )}
                 </td>
-                <td className="py-1">{d.field}</td>
+                <td className="py-1">
+                  <button type="button" onClick={(e) => (e.stopPropagation(), drillDown(d))} className="hover:underline">
+                    {d.field}
+                  </button>
+                </td>
                 <td className="py-1 text-right text-ok">{d.expected ?? "—"}</td>
                 <td className="py-1 text-right text-danger">{d.actual ?? "—"}</td>
                 <td className="py-1 pl-2 text-right">
                   <button
                     type="button"
-                    onClick={() => explain(d)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void explain(d);
+                    }}
                     disabled={explaining !== null}
                     aria-busy={explaining === d.id}
                     title="Ask Gemini why this case differs"
@@ -223,6 +251,28 @@ export function EdgecasePanel() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {open && (
+        <section aria-label={`Case ${open.case_id}`} className="mt-3 rounded border border-line p-2 text-xs">
+          <header className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-fg-strong">{open.case_id}</span>
+            {openCase && <span className="font-mono text-2xs text-fg-muted">{openCase.origin} · {openCase.rule}</span>}
+            <ClassChip cls={open.class} />
+          </header>
+          {openCase?.description && <p className="mt-1">{openCase.description}</p>}
+          {open.detail && <p className="mt-1 text-fg-muted">{open.detail}</p>}
+          {openCase && (
+            <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 font-mono tabular-nums">
+              {Object.entries(openCase.inputs).map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-fg-muted">{k}</dt>
+                  <dd>{v ?? "(omitted)"}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
       )}
 
       {explained && (
