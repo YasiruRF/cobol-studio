@@ -27,6 +27,7 @@ MAX_PIC_LENGTH: Final = 65535
 
 _REPEAT = re.compile(r"(.)\((\d+)\)")
 _SUPPORTED: Final = frozenset("9XASVP")
+_P_PLACEMENT = re.compile(r"(P*)9+(P*)")
 
 
 def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
@@ -82,7 +83,17 @@ def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
 
     p_count = pic.count("P")
     if p_count:
-        if pic.rfind("P") > pic.find("9"):
+        body = pic.removeprefix("S")
+        if "V" in body and body.index("V") > body.index("P"):
+            return invalid("V cannot follow a P which is after the decimal point")
+        placement = _P_PLACEMENT.fullmatch(body.replace("V", ""))
+        if placement is None:
+            return invalid("P must be at start or end of PICTURE string")
+        if placement.group(1) and placement.group(2):
+            return invalid(
+                "a P which is before the decimal point cannot follow a P which is after the decimal point"
+            )
+        if placement.group(2):
             return unsupported("P after 9 (scaling left of the decimal point)")
         scale = p_count + digits
     else:

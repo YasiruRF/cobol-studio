@@ -61,6 +61,9 @@ def _codes(result: LayoutResult) -> list[str]:
         ("99V", "NUMERIC", 2, 0, False),
         ("PP99", "NUMERIC", 2, 4, False),
         ("VPP99", "NUMERIC", 2, 4, False),
+        ("SVPP99", "NUMERIC", 2, 4, True),
+        ("SPP99", "NUMERIC", 2, 4, True),
+        ("VP9", "NUMERIC", 1, 2, False),
         ("9(38)", "NUMERIC", 38, 0, False),
         ("X(10)", "ALPHANUMERIC", 10, 0, False),
         ("A(3)", "ALPHABETIC", 3, 0, False),
@@ -84,7 +87,16 @@ def test_parse_valid_pic(raw: str, category: PicCategory, digits: int, scale: in
         ("S", "CS3001", "PICTURE string must contain at least one of the set A, X and 9"),
         ("9(39)", "CS3001", "numeric field cannot be larger than 38 digits"),
         ("99PP", "CS9001", "unsupported: P after 9 (scaling left of the decimal point)"),
-        ("P9P", "CS9001", "unsupported: P after 9 (scaling left of the decimal point)"),
+        # P/V placement messages recorded from GnuCOBOL (issue #34).
+        (
+            "P9P",
+            "CS3001",
+            "a P which is before the decimal point cannot follow a P which is after the decimal point",
+        ),
+        ("PP9V9", "CS3001", "V cannot follow a P which is after the decimal point"),
+        ("PV99", "CS3001", "V cannot follow a P which is after the decimal point"),
+        ("PPV99", "CS3001", "V cannot follow a P which is after the decimal point"),
+        ("P9P9", "CS3001", "P must be at start or end of PICTURE string"),
         ("ZZ9.99", "CS9001", "unsupported: PICTURE symbol(s) .Z"),
     ],
 )
