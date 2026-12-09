@@ -378,6 +378,9 @@ class _Parser:
             if fig.kind is K.FIGURATIVE and fig.value in _FIGURATIVES:
                 self.advance()
                 return FigLit(value=_FIGURATIVES[fig.value], all=True)
+            if fig.kind is K.STRING:
+                self.advance()
+                return StrLit(value=fig.value, all=True)
             self.unsupported("ALL literal", token.src)
         if token.kind is K.NUMBER:
             self.advance()

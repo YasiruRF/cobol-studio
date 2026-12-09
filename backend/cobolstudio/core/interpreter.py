@@ -61,18 +61,21 @@ _TEXT = "latin-1"
 
 @dataclass(frozen=True)
 class _Figurative:
-    """A figurative constant: one fill byte repeated to the receiver's length."""
+    """A figurative constant or ALL "lit": ``pattern`` repeated to the receiver's length."""
 
-    byte: int
+    pattern: bytes
     zero: bool = False
+
+    def fill(self, length: int) -> bytes:
+        return (self.pattern * (length // len(self.pattern) + 1))[:length]
 
 
 _FIGURATIVES = {
-    "ZERO": _Figurative(ord("0"), zero=True),
-    "SPACE": _Figurative(ord(" ")),
-    "HIGH-VALUE": _Figurative(0xFF),
-    "LOW-VALUE": _Figurative(0x00),
-    "QUOTE": _Figurative(ord('"')),
+    "ZERO": _Figurative(b"0", zero=True),
+    "SPACE": _Figurative(b" "),
+    "HIGH-VALUE": _Figurative(b"\xff"),
+    "LOW-VALUE": _Figurative(b"\x00"),
+    "QUOTE": _Figurative(b'"'),
 }
 
 Value: TypeAlias = Decimal | str | _Figurative
@@ -367,6 +370,8 @@ class _Machine:
         if isinstance(literal, NumLit):
             return Decimal(literal.value)
         if isinstance(literal, StrLit):
+            if literal.all and literal.value:
+                return _Figurative(literal.value.encode(_TEXT, errors="replace"))
             return literal.value
         if isinstance(literal, FigLit):
             return _FIGURATIVES[literal.value]
@@ -416,14 +421,14 @@ class _Machine:
         if isinstance(left, Decimal) and isinstance(right, Decimal):
             return (left > right) - (left < right)
         if isinstance(left, _Figurative) and isinstance(right, _Figurative):
-            return (left.byte > right.byte) - (left.byte < right.byte)
+            return self._compare_bytes(left.pattern, right.pattern)
         if isinstance(right, _Figurative):
             return -self._compare(right, left)
         if isinstance(left, _Figurative):
             if left.zero and isinstance(right, Decimal):
                 return self._compare(Decimal(0), right)
             other = self._text(right)
-            return self._compare_bytes(bytes([left.byte]) * max(len(other), 1), other)
+            return self._compare_bytes(left.fill(max(len(other), 1)), other)
         return self._compare_bytes(self._text(left), self._text(right))
 
     @staticmethod
@@ -513,7 +518,7 @@ class _Machine:
 
     def _fill(self, value: Value, length: int) -> bytes:
         if isinstance(value, _Figurative):
-            return bytes([value.byte]) * length
+            return value.fill(length)
         return self._text(value)[:length].ljust(length, b" ")
 
     def _field(self, field_id: str) -> DataItem:
@@ -728,7 +733,7 @@ class _Machine:
         if isinstance(value, Decimal):
             return format(value, "f")
         if isinstance(value, _Figurative):
-            return chr(value.byte)
+            return value.pattern.decode(_TEXT)
         return value
 
     def _text(self, value: Value) -> bytes:
