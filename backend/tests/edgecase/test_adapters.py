@@ -172,3 +172,26 @@ def test_cli_runs_generator_by_default(capsys: pytest.CaptureFixture[str]) -> No
     assert code == 1
     assert summary["total"] > 50
     assert summary["by_class"]["ROUNDING"] > 0
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout"])
+def test_failed_compile_removes_its_temp_dir(
+    failure: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Issue #31: failed cobc runs used to leave /tmp/cobolstudio-cobc-* behind.
+    out = tmp_path / "build"
+    out.mkdir()
+    monkeypatch.setattr(adapters.tempfile, "mkdtemp", lambda **_: str(out))
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 1)
+        return subprocess.CompletedProcess(argv, 1, b"", b"error: syntax")
+
+    target = CobolTarget(
+        program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+    )
+    adapters._compiled.clear()
+    with pytest.raises((adapters.CompileError, subprocess.TimeoutExpired)):
+        adapters._compile(target, fake)
+    assert not out.exists()
