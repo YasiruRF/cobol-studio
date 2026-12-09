@@ -172,3 +172,12 @@ def test_cli_runs_generator_by_default(capsys: pytest.CaptureFixture[str]) -> No
     assert code == 1
     assert summary["total"] > 50
     assert summary["by_class"]["ROUNDING"] > 0
+
+
+@pytest.mark.parametrize("constant", [b"NaN", b"Infinity", b"-Infinity"])
+def test_non_finite_json_number_is_invalid_output(constant: bytes) -> None:
+    # Issue #36: json.loads accepted these as Python floats.
+    completed = subprocess.CompletedProcess(["x"], 0, b'{"interest": ' + constant + b"}", b"")
+    status, outputs, detail = adapters._from_process(completed, _mapping())
+    assert (status, outputs) == ("invalid_output", None)
+    assert "non-finite" in detail
