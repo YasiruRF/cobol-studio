@@ -297,3 +297,17 @@ def test_errors_never_crash_and_items_stay_valid():
     result = layout([_e(1, "A"), _e(5, "B"), _e(5, "C", "SX"), _e(88, "D")])
     assert _codes(result) == ["CS3003", "CS3001"]
     assert all(i.length >= 1 for i in result.items)
+
+
+@pytest.mark.parametrize(
+    "raw", ["X(1000000000)", "9(1000000000)", "X(" + "9" * 5000 + ")", "X(40000)X(40000)"]
+)
+def test_huge_pic_repeat_is_rejected_before_expansion(raw: str) -> None:
+    # Issue #28: must return a diagnostic quickly, without allocating the string.
+    diag = parse_pic(raw, SRC)
+    assert isinstance(diag, Diagnostic)
+    assert diag.code == "CS9001"
+
+
+def test_pic_at_the_length_cap_is_accepted() -> None:
+    assert parse_pic("X(65535)") == Pic(raw="X(65535)", category="ALPHANUMERIC", digits=65535)
