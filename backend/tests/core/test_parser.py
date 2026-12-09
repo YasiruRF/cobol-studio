@@ -6,9 +6,12 @@ Grammar facts marked "GnuCOBOL" were checked with GnuCOBOL 3.1.2
 
 from pathlib import Path
 
+import pytest
+
 from cobolstudio.contracts.api import SourceBundle
 from cobolstudio.contracts.ir import FigLit, NumLit, StrLit
 from cobolstudio.core import ast
+from cobolstudio.core.compiler import compile_bundle
 from cobolstudio.core.layout import layout
 from cobolstudio.core.lexer import tokenize
 from cobolstudio.core.parser import ParseResult, parse
@@ -429,6 +432,26 @@ def test_missing_identification_division():
     result = _parse("PROCEDURE DIVISION.")
     assert result.program is None and not result.ok
     assert _codes(result) == ["CS2001"]
+
+
+@pytest.mark.parametrize("count", ["3.5", "-5", "+2"])
+def test_occurs_count_must_be_a_positive_integer(count: str):
+    # Issue #26: these used to crash compile_bundle with ValueError / ValidationError.
+    source = "".join(
+        f"       {line}\n"
+        for line in (
+            *HEADER,
+            "DATA DIVISION.",
+            "WORKING-STORAGE SECTION.",
+            "01 T.",
+            f"   05 E PIC X OCCURS {count} TIMES.",
+            "PROCEDURE DIVISION.",
+            "STOP RUN.",
+        )
+    )
+    result = compile_bundle(SourceBundle(files={"P.cbl": source}, main="P.cbl"))
+    assert not result.ok
+    assert any(d.code == "CS2001" and "positive integer" in d.message for d in result.diagnostics)
 
 
 def test_divide_remainder_without_giving_is_a_syntax_error():
