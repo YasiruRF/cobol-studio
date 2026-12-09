@@ -167,8 +167,10 @@ def _stdin_json(mapping: Mapping, inputs: dict[str, str | None]) -> bytes:
         if value is None:
             continue
         if mapped.json_type in ("number", "integer"):
-            Decimal(value)
-            rendered = value
+            number = Decimal(value)
+            if not number.is_finite():
+                raise ValueError(f"non-finite numeric input for {mapped.json_path!r}: {value!r}")
+            rendered = format(number, "f")  # canonical JSON number: "+10" -> "10", ".5" -> "0.5" (#37)
         elif mapped.json_type == "boolean":
             rendered = "true" if value == "true" else "false"
         else:
