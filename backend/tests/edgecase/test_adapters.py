@@ -174,6 +174,32 @@ def test_cli_runs_generator_by_default(capsys: pytest.CaptureFixture[str]) -> No
     assert summary["by_class"]["ROUNDING"] > 0
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("+10", Decimal(10)),
+        ("01", Decimal(1)),
+        (".5", Decimal("0.5")),
+        ("5.", Decimal(5)),
+        ("-0.50", Decimal("-0.50")),
+    ],
+)
+def test_stdin_numbers_are_canonical_json(raw: str, expected: Decimal) -> None:
+    # Issue #37: Decimal-valid but JSON-invalid spellings were spliced in raw.
+    mapping = _mapping()
+    path = next(m.json_path for m in mapping.fields if m.direction == "in" and m.json_type == "number")
+    payload = json.loads(adapters._stdin_json(mapping, {path: raw}), parse_float=Decimal, parse_int=Decimal)
+    assert payload[path] == expected
+
+
+@pytest.mark.parametrize("raw", ["NaN", "Infinity", "-Infinity"])
+def test_stdin_non_finite_number_is_rejected(raw: str) -> None:
+    mapping = _mapping()
+    path = next(m.json_path for m in mapping.fields if m.direction == "in" and m.json_type == "number")
+    with pytest.raises(ValueError, match="non-finite"):
+        adapters._stdin_json(mapping, {path: raw})
+
+
 @pytest.mark.parametrize("constant", [b"NaN", b"Infinity", b"-Infinity"])
 def test_non_finite_json_number_is_invalid_output(constant: bytes) -> None:
     # Issue #36: json.loads accepted these as Python floats.
