@@ -106,6 +106,22 @@ def test_classify_overflow_precision_and_format() -> None:
     assert result.discrepancies[0].klass == "CRASH"
 
 
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "-Infinity", "sNaN"])
+def test_non_finite_outputs_are_format_not_a_crash(bad: str) -> None:
+    # Issue #36: these used to raise InvalidOperation / OverflowError.
+    field = LayoutField(
+        path="OUT.AMOUNT",
+        name="AMOUNT",
+        level=5,
+        offset=0,
+        length=4,
+        usage="COMP-3",
+        pic=Pic(raw="S9(5)V99", category="NUMERIC", digits=7, scale=2, signed=True),
+    )
+    assert classify("1.00", bad, field)[0] == "FORMAT"
+    assert classify(bad, "1.00", field)[0] == "FORMAT"
+
+
 def test_alphanumeric_outputs_compare_as_text() -> None:
     # Issue #35: "00123" vs "123" on a PIC X field used to count as a match.
     assert not _same("00123", "123", numeric=False)

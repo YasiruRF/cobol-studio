@@ -96,6 +96,8 @@ def classify(
         act = Decimal(actual)
     except InvalidOperation:
         return "FORMAT", f"non-numeric outputs differ ({expected!r} vs {actual!r})"
+    if not exp.is_finite() or not act.is_finite():
+        return "FORMAT", f"non-finite numeric output ({expected!r} vs {actual!r})"
     if exp != 0 and act != 0 and (exp < 0) != (act < 0):
         return "SIGN", f"sign differs: reference {expected}, candidate {actual}"
 
