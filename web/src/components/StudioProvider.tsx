@@ -30,6 +30,12 @@ const EXAMPLE_COMPILE: CompileResult = { ok: true, program: fixtures.program, di
 const EXAMPLE_ORIGIN: Record<Action, "example" | "live"> = { compile: "example", run: "example", edgecase: "example" };
 const TOAST_MS = 5_000;
 
+/** Thrown by `fresh` when a response arrives after the user switched samples; never shown. */
+class StaleResponse extends Error {}
+
+/** True when a request was abandoned because the user switched samples: show nothing. */
+export const isStale = (err: unknown) => err instanceof StaleResponse;
+
 export function describeFailure(what: string, err: unknown): [string, ToastTone] {
   if (!(err instanceof ApiCallError)) return [`${what} failed: the API can't be reached.`, "error"];
   // 404/501 mean the route isn't built yet. Other statuses carry a contract ApiError message, unless the
@@ -70,6 +76,13 @@ function useStudioState(samples: Sample[]) {
   const [busy, setBusy] = useState<Action | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextToastId = useRef(1);
+  /** Bumped on every sample switch: a response that comes back for an older sample is dropped (#42). */
+  const generation = useRef(0);
+  /** Return `value`, or throw StaleResponse if the sample changed since `gen` was taken. */
+  function fresh<T>(gen: number, value: T): T {
+    if (generation.current !== gen) throw new StaleResponse();
+    return value;
+  }
 
   const sample = samples.find((s) => s.id === sampleId) ?? null;
   const source = sample && { ...sample.source, files: { ...sample.source.files, ...edits } };
@@ -93,28 +106,29 @@ function useStudioState(samples: Sample[]) {
     if (action === "edgecase" && !sample.edgecase) {
       return notify(`${sample.id} has no EDGECASE mapping. Showing the example run.`, "warn");
     }
+    const gen = generation.current;
     setBusy(action);
     try {
       if (action === "compile") {
-        setCompileResult(await api.compile({ source }));
+        setCompileResult(fresh(gen, await api.compile({ source })));
         setDirty(false);
       } else if (action === "run") {
-        setTrace((await api.run({ source })).trace);
+        setTrace(fresh(gen, await api.run({ source })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
-        const { matched, total } = (await fetchEdgecase(sample.edgecase)).summary;
+        const { matched, total } = (await fetchEdgecase(gen, sample.edgecase)).summary;
         notify(`EDGECASE: ${matched} of ${total} cases match.`, matched === total ? "info" : "warn");
       }
       setOrigin((o) => ({ ...o, [action]: "live" }));
     } catch (err) {
-      notify(...describeFailure(ACTION_LABEL[action], err));
+      if (!(err instanceof StaleResponse)) notify(...describeFailure(ACTION_LABEL[action], err));
     } finally {
-      setBusy(null);
+      if (generation.current === gen) setBusy(null);
     }
   }
 
-  async function fetchEdgecase(req: NonNullable<Sample["edgecase"]>) {
-    const run = await api.edgecaseRun(req);
+  async function fetchEdgecase(gen: number, req: NonNullable<Sample["edgecase"]>) {
+    const run = fresh(gen, await api.edgecaseRun(req));
     setEdgecaseRun(run);
     setExplanation(null); // an older explanation belongs to an older run
     setSelected(null);
@@ -136,9 +150,10 @@ function useStudioState(samples: Sample[]) {
   /** Repeat the run the suite came from (same seed, same case ids) and report the saved cases' verdicts. */
   async function rerunSuite() {
     if (busy || !sample?.edgecase || !suite) return;
+    const gen = generation.current;
     setBusy("edgecase");
     try {
-      const check = checkSuite(suite, await fetchEdgecase(sample.edgecase));
+      const check = checkSuite(suite, await fetchEdgecase(gen, sample.edgecase));
       setSuiteCheck(check);
       setOrigin((o) => ({ ...o, edgecase: "live" }));
       const missing = check.missing.length ? ` ${check.missing.length} saved cases weren't generated.` : "";
@@ -147,9 +162,9 @@ function useStudioState(samples: Sample[]) {
         check.failing.length || check.missing.length ? "warn" : "info",
       );
     } catch (err) {
-      notify(...describeFailure("Regression re-run", err));
+      if (!(err instanceof StaleResponse)) notify(...describeFailure("Regression re-run", err));
     } finally {
-      setBusy(null);
+      if (generation.current === gen) setBusy(null);
     }
   }
 
@@ -176,11 +191,11 @@ function useStudioState(samples: Sample[]) {
   }
 
   /** The AI routes ground themselves in the compiled program, so make sure the backend has seen it. */
-  async function ensureCompiled(): Promise<string> {
+  async function compileFor(gen: number): Promise<string> {
     if (!source) throw new Error("no sample selected");
     let compiled = compileResult;
     if (origin.compile !== "live" || dirty) {
-      compiled = await api.compile({ source });
+      compiled = fresh(gen, await api.compile({ source }));
       setCompileResult(compiled);
       setDirty(false);
       setOrigin((o) => ({ ...o, compile: "live" }));
@@ -193,16 +208,16 @@ function useStudioState(samples: Sample[]) {
   async function explain(d: Discrepancy) {
     if (!sample || explaining) return;
     if (origin.edgecase !== "live") return notify("Run EDGECASE first to explain a live discrepancy.", "warn");
+    const gen = generation.current;
     setExplaining(d.id);
     try {
-      const programId = await ensureCompiled();
-      setExplanation(
-        await api.explain({ target_kind: "discrepancy", target_id: d.id, program_id: programId, run_id: edgecaseRun.run_id }),
-      );
+      const programId = await compileFor(gen);
+      const request = { target_kind: "discrepancy" as const, target_id: d.id, program_id: programId, run_id: edgecaseRun.run_id };
+      setExplanation(fresh(gen, await api.explain(request)));
     } catch (err) {
-      notify(...describeFailure("Gemini explanation", err));
+      if (!(err instanceof StaleResponse)) notify(...describeFailure("Gemini explanation", err));
     } finally {
-      setExplaining(null);
+      if (generation.current === gen) setExplaining(null);
     }
   }
 
@@ -211,13 +226,15 @@ function useStudioState(samples: Sample[]) {
     if (!sample || explaining) return;
     if (origin.compile !== "live") return notify("Compile first to explain a live diagnostic.", "warn");
     const id = d.src ? `${d.code}:${d.src.line}` : d.code;
+    const gen = generation.current;
     setExplaining(id);
     try {
-      setExplanation(await api.explain({ target_kind: "diagnostic", target_id: id, program_id: await ensureCompiled() }));
+      const programId = await compileFor(gen);
+      setExplanation(fresh(gen, await api.explain({ target_kind: "diagnostic", target_id: id, program_id: programId })));
     } catch (err) {
-      notify(...describeFailure("Gemini explanation", err));
+      if (!(err instanceof StaleResponse)) notify(...describeFailure("Gemini explanation", err));
     } finally {
-      setExplaining(null);
+      if (generation.current === gen) setExplaining(null);
     }
   }
 
@@ -228,6 +245,10 @@ function useStudioState(samples: Sample[]) {
 
   function selectSample(id: string) {
     // Results belong to the previous program: drop back to example data until the new one is compiled/run.
+    // Requests still in flight for the old sample are dropped when they settle (see `fresh`).
+    generation.current += 1;
+    setBusy(null);
+    setExplaining(null);
     setSampleId(id);
     setEdits({});
     setDirty(false);
@@ -263,7 +284,7 @@ function useStudioState(samples: Sample[]) {
     rerunSuite,
     selected,
     drillDown,
-    ensureCompiled,
+    ensureCompiled: () => compileFor(generation.current),
     origin,
     step,
     setStep: (s: number) => setRawStep(clampStep(s)),

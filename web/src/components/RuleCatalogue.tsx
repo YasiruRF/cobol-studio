@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { CitationLink } from "@/components/ExplanationCard";
 import { Icon } from "@/components/Icon";
-import { describeFailure, useStudio } from "@/components/StudioProvider";
+import { describeFailure, isStale, useStudio } from "@/components/StudioProvider";
 import { btn } from "@/components/styles";
 import { api } from "@/lib/api";
 import type { BusinessRule, RuleCatalogue as Catalogue } from "@/types/contracts";
@@ -104,7 +104,7 @@ export function RuleCatalogue() {
     try {
       setCatalogue(await api.rules({ program_id: await ensureCompiled() }));
     } catch (err) {
-      notify(...describeFailure("Rule proposals", err));
+      if (!isStale(err)) notify(...describeFailure("Rule proposals", err));
     } finally {
       setLoading(false);
     }
