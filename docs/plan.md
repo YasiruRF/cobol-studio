@@ -166,6 +166,12 @@ Rules: answers must cite `file:line` or `trace step`. Uncited claims are shown a
 6. Click a discrepancy: the trace opens at the failing step, and the Failure Analyst explains it and suggests a fix (30s).
 7. Apply the fix, re-run, the cases pass, and they're saved as regression tests. Closing line (10s).
 
+**Demo-day AI fallback (I-06).** Gemini answers are cached by request + source + target data, so a recorded answer replays only for the same input:
+- Step 2 typo is exactly `BALANCE * RATE.` → `BALANCE * RAET.` in `LOANCALC.cbl` (gives `CS3010` at line 16).
+- Steps 5-6 use the studio's EDGECASE request (seed 0, 50 cases, COBOL reference); any discrepancy can be clicked.
+- Record once on the demo machine: `cd backend && GEMINI_API_KEY=... uv run python scripts/record_demo_ai.py` (needs `make cobol-image`). It ends with an offline replay of every request; it must say `N of N AI requests answered (cache only)`.
+- If the network is unreliable on the day, start the API with `COBOLSTUDIO_AI_CACHE_ONLY=1 make dev-api`.
+
 ---
 
 # 5. Technology Stack
