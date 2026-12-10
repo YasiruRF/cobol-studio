@@ -1,4 +1,4 @@
-"""I-04 (AI part): /api/ai/* routes, error mapping, body limit, /run 501 stub. Model mocked; no network."""
+"""I-04 (AI part): /api/ai/* routes, error mapping, body limit, gnucobol /run 501. Model mocked."""
 
 import json
 import pathlib
@@ -213,15 +213,10 @@ def test_unhandled_error_hides_details(setup):
     assert "secret" not in res.text
 
 
-@pytest.mark.parametrize(
-    ("path", "payload"),
-    [
-        ("/api/run", {"source": {"files": {"A.cbl": ""}, "main": "A.cbl"}}),
-    ],
-)
-def test_core_routes_answer_501_until_core_lands(setup, path, payload):
+def test_gnucobol_run_answers_501_until_it_has_a_trace_emitter(setup):
     client, _ = setup
-    res = client.post(path, json=payload)
+    payload = {"source": {"files": {"A.cbl": ""}, "main": "A.cbl"}, "executor": "gnucobol"}
+    res = client.post("/api/run", json=payload)
     assert res.status_code == 501 and res.json()["code"] == "NOT_IMPLEMENTED"
 
 

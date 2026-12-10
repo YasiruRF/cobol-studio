@@ -1,4 +1,4 @@
-"""I-04: /api/compile (C-06) and /api/layout (C-03) call core and feed the Workspace."""
+"""I-04: /api/compile (C-06), /api/run (C-07) and /api/layout (C-03) call core and feed the Workspace."""
 
 from pathlib import Path
 
@@ -6,8 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cobolstudio.api.app import app
+from cobolstudio.api.routes_core import MAX_RUN_STEPS
 from cobolstudio.api.state import Workspace
-from cobolstudio.contracts.api import LayoutResponse
+from cobolstudio.contracts.api import ApiError, LayoutResponse, RunResponse
 from cobolstudio.contracts.ir import CompileResult
 
 SAMPLES = Path(__file__).resolve().parents[3] / "samples"
@@ -87,3 +88,84 @@ def test_layout_on_unparseable_source_returns_diagnostics_only(client):
     assert res.status_code == 200
     out = LayoutResponse.model_validate(res.json())
     assert out.layout is None and out.diagnostics
+
+
+LOOP = """\
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. LOOPER.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  N  PIC 9 VALUE 0.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           PERFORM BUMP UNTIL N > 9.
+           STOP RUN.
+       BUMP.
+           MOVE 1 TO N.
+"""
+
+
+def test_run_returns_trace_and_registers_it(client):
+    text = (SAMPLES / "hello" / "HELLO.cbl").read_text()
+    res = client.post("/api/run", json={"source": bundle("HELLO.cbl", text)})
+    assert res.status_code == 200
+    out = RunResponse.model_validate(res.json())
+    assert out.trace.executor == "interpreter" and out.trace.program_id == "HELLO"
+    assert out.trace.outcome.status == "completed"
+    ctx = app.state.workspace.context("HELLO", trace_id=out.trace_id)  # explain can ground on it
+    assert ctx.trace == out.trace
+
+
+ECHO = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. ECHO.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  WS-NAME  PIC X(5).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           ACCEPT WS-NAME.
+           DISPLAY WS-NAME.
+           STOP RUN.
+"""
+
+
+def test_run_feeds_stdin_to_accept(client):
+    res = client.post("/api/run", json={"source": bundle("ECHO.cbl", ECHO), "stdin": ["HELLO"]})
+    assert res.status_code == 200
+    out = RunResponse.model_validate(res.json())
+    assert out.trace.outcome.status == "completed"
+    assert out.trace.outcome.stdout.startswith("HELLO")
+
+
+def test_run_trace_ids_are_unique(client):
+    text = (SAMPLES / "hello" / "HELLO.cbl").read_text()
+    req = {"source": bundle("HELLO.cbl", text)}
+    ids = {client.post("/api/run", json=req).json()["trace_id"] for _ in range(3)}
+    assert len(ids) == 3
+
+
+def test_run_compile_error_is_422_with_diagnostics(client):
+    bad = (
+        "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. BAD.\n"
+        "       PROCEDURE DIVISION.\n           MOVE.\n"
+    )
+    res = client.post("/api/run", json={"source": bundle("BAD.cbl", bad)})
+    assert res.status_code == 422
+    err = ApiError.model_validate(res.json())
+    assert err.code == "COMPILE_FAILED" and any(d.severity == "error" for d in err.diagnostics)
+    assert app.state.workspace.context("BAD").program is None  # still explainable
+
+
+def test_run_step_limit_is_an_outcome_not_an_http_error(client):
+    res = client.post("/api/run", json={"source": bundle("LOOPER.cbl", LOOP), "step_limit": 50})
+    assert res.status_code == 200
+    out = RunResponse.model_validate(res.json())
+    assert out.trace.outcome.status == "step_limit"
+    assert out.trace.outcome.steps <= 50
+
+
+def test_run_refuses_step_limit_above_server_maximum(client):
+    text = (SAMPLES / "hello" / "HELLO.cbl").read_text()
+    req = {"source": bundle("HELLO.cbl", text), "step_limit": MAX_RUN_STEPS + 1}
+    res = client.post("/api/run", json=req)
+    assert res.status_code == 422 and res.json()["code"] == "STEP_LIMIT_TOO_HIGH"

@@ -3,13 +3,16 @@
 /compile (C-06) and /layout (C-03) call into core and register compiled programs in the Workspace so
 the AI routes can ground on them. /edgecase/run (E-05) runs only adapters that `guard.runnable`
 allows and registers the run (add_run) so /api/ai/explain can explain its discrepancies.
-/run (C-07) has not landed yet: it validates the request and answers 501 with an ApiError.
+/run compiles the bundle and executes it on the C-07 interpreter; it registers the program and the
+trace so /api/ai/explain can ground on them (trace_id). The "gnucobol" executor has no trace emitter
+yet, so it answers 501.
 """
 
 from __future__ import annotations
 
 import logging
 import time
+import uuid
 from pathlib import PurePosixPath
 
 from fastapi import APIRouter
@@ -27,11 +30,13 @@ from cobolstudio.contracts.api import (
     LayoutResponse,
     RunRequest,
     RunResponse,
+    SourceBundle,
 )
 from cobolstudio.contracts.common import Diagnostic
 from cobolstudio.contracts.edgecase import EdgecaseRun, TestCase
 from cobolstudio.contracts.ir import CompileResult
 from cobolstudio.core.compiler import compile_bundle, record_layouts
+from cobolstudio.core.interpreter import run as interpret
 from cobolstudio.edgecase.generator import generate
 from cobolstudio.edgecase.runner import RunBudgetExceeded
 from cobolstudio.edgecase.runner import run as run_edgecase
@@ -39,6 +44,7 @@ from cobolstudio.edgecase.runner import run as run_edgecase
 from .errors import ApiException
 from .guard import REPO, runnable
 from .routes_ai import Client, Config, Space
+from .state import Workspace
 
 router = APIRouter(prefix="/api")
 log = logging.getLogger(__name__)
@@ -46,6 +52,9 @@ log = logging.getLogger(__name__)
 UNDEFINED_NAME = "CS3010"
 MAX_AI_CASES = 10
 RUN_BUDGET_S = 120
+# Every step is a trace event: 100k steps is ~2.5 s and a ~23 MB response, 1M is ~25 s and ~230 MB.
+# The contract allows 5M; the server refuses more than this so one request cannot exhaust memory.
+MAX_RUN_STEPS = 200_000
 COPYBOOK_SUFFIXES = {".cpy", ".copy"}
 
 
@@ -53,22 +62,43 @@ def _not_ready(what: str, task: str) -> ApiException:
     return ApiException(501, "NOT_IMPLEMENTED", f"{what} is not available yet ({task} has not landed)")
 
 
-@router.post("/compile", response_model=CompileResult)
-def compile_source(req: CompileRequest, space: Space) -> CompileResult:
+def _compile_and_register(source: SourceBundle, space: Workspace) -> CompileResult:
     """Register every compile, failed ones too, so /api/ai/explain can explain error diagnostics.
 
     A failed compile has no IR and so no PROGRAM-ID: it is registered under the main file's stem
     (LOANCALC.cbl -> LOANCALC), which is the PROGRAM-ID by convention.
     """
-    result = compile_bundle(req.source)
-    stem = PurePosixPath(req.source.main).stem.upper()
-    space.register_program(result.program, req.source.files, result.diagnostics, program_id=stem)
+    result = compile_bundle(source)
+    stem = PurePosixPath(source.main).stem.upper()
+    space.register_program(result.program, source.files, result.diagnostics, program_id=stem)
     return result
 
 
+@router.post("/compile", response_model=CompileResult)
+def compile_source(req: CompileRequest, space: Space) -> CompileResult:
+    return _compile_and_register(req.source, space)
+
+
 @router.post("/run", response_model=RunResponse)
-def run_program(req: RunRequest) -> RunResponse:
-    raise _not_ready("run", "C-07")
+def run_program(req: RunRequest, space: Space) -> RunResponse:
+    """Compile, then execute on the interpreter. A failed compile answers 422 COMPILE_FAILED.
+
+    A runtime error or the step limit is not an HTTP error: it is the trace's outcome.
+    """
+    if req.executor != "interpreter":
+        raise _not_ready("the gnucobol trace executor", "a GnuCOBOL trace emitter")
+    if req.step_limit > MAX_RUN_STEPS:
+        message = f"step_limit {req.step_limit} is above this server's maximum of {MAX_RUN_STEPS}"
+        raise ApiException(422, "STEP_LIMIT_TOO_HIGH", message)
+    result = _compile_and_register(req.source, space)
+    if not result.ok or result.program is None:
+        errors = sum(d.severity == "error" for d in result.diagnostics)
+        message = f"{req.source.main} has {errors} compile error(s); fix them before running"
+        raise ApiException(422, "COMPILE_FAILED", message, result.diagnostics)
+    trace = interpret(result.program, stdin=req.stdin, step_limit=req.step_limit)
+    trace_id = f"t-{uuid.uuid4().hex[:12]}"
+    space.add_trace(trace_id, trace)
+    return RunResponse(trace_id=trace_id, trace=trace, diagnostics=result.diagnostics)
 
 
 @router.post("/layout", response_model=LayoutResponse)
