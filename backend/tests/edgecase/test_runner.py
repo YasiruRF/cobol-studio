@@ -35,7 +35,10 @@ def _docker_image() -> bool:
     if shutil.which("docker") is None:
         return False
     probe = ["docker", "image", "inspect", "cobolstudio/gnucobol:latest"]
-    return subprocess.run(probe, capture_output=True, check=False).returncode == 0
+    try:
+        return subprocess.run(probe, capture_output=True, timeout=30, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False  # #93: a hung dockerd skips these tests instead of failing collection
 
 
 def _loancalc_cobol() -> AdapterSpec:
