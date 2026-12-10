@@ -12,6 +12,10 @@ COPY backend/cobolstudio ./cobolstudio
 RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim
+# GnuCOBOL in-image: EDGECASE calls cobc directly (COBC_LOCAL=1); hosts like Roar AI have no docker daemon.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gnucobol3 \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10001 app \
  && mkdir -p /data/ai_cache \
  && chown -R app /data
@@ -21,6 +25,7 @@ COPY samples /app/samples
 ENV PATH="/app/backend/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     COBOLSTUDIO_AI_CACHE_DIR=/data/ai_cache \
+    COBC_LOCAL=1 \
     PORT=8000
 USER app
 EXPOSE 8000

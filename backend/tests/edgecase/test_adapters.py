@@ -106,6 +106,31 @@ def test_cobol_wrapper_uses_sandbox_flags() -> None:
     assert result.outputs["interest"] == "0.00"
 
 
+def test_cobol_local_mode_skips_docker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COBC_LOCAL", "1")
+    mapping = _mapping()
+    calls: list[list[str]] = []
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        assert kwargs.get("shell") is False
+        return subprocess.CompletedProcess(argv, 0, b"" if argv[0] == "cobc" else _zeros(mapping), b"")
+
+    spec = AdapterSpec(
+        name="LOANCALC (COBOL)",
+        kind="cobol",
+        cobol=CobolTarget(
+            program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+        ),
+    )
+    adapters._compiled.clear()
+    result = execute(spec, mapping, {"balance": "9.00", "rate": "0.125", "days_late": "0"}, runner=fake)
+    adapters._compiled.clear()
+    assert calls[0][0] == "cobc" and calls[1][0].endswith("prog")
+    assert all("docker" not in argv for argv in calls)
+    assert result.status == "ok"
+
+
 def test_cobol_compiles_once_per_source() -> None:
     mapping = _mapping()
     record = _zeros(mapping)

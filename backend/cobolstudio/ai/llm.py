@@ -74,8 +74,17 @@ class AdkModelClient:
         from google.adk.runners import InMemoryRunner
         from google.genai import Client, types
 
-        # Pass our key explicitly: left to the env, google-genai prefers GOOGLE_API_KEY over GEMINI_API_KEY.
-        model = Gemini(model=self._config.model, client=Client(api_key=api_key))
+        model: Any
+        if self._config.base_url:
+            from google.adk.models.lite_llm import LiteLlm
+
+            # Roar AI: Gemini behind an OpenAI-compatible gateway; "openai/" picks LiteLLM's provider.
+            model = LiteLlm(
+                model=f"openai/{self._config.model}", api_base=self._config.base_url, api_key=api_key
+            )
+        else:
+            # Pass our key explicitly: google-genai prefers GOOGLE_API_KEY over GEMINI_API_KEY.
+            model = Gemini(model=self._config.model, client=Client(api_key=api_key))
         llm_agent = LlmAgent(name=agent, model=model, instruction=instruction, tools=tools)
         runner = InMemoryRunner(agent=llm_agent, app_name=APP_NAME)
         session = await runner.session_service.create_session(app_name=APP_NAME, user_id="studio")
