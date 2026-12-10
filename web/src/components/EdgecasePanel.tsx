@@ -118,7 +118,7 @@ export function EdgecasePanel() {
   ];
 
   return (
-    <Panel title="EDGECASE" badge={<OriginBadge live={origin.edgecase === "live"} />}>
+    <Panel title="EDGECASE" hint="Does the Python rewrite match the COBOL?" badge={<OriginBadge live={origin.edgecase === "live"} />}>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
         {stats.map((s) => (
           <div key={s.label} className="rounded bg-surface-raised px-2 py-1.5">

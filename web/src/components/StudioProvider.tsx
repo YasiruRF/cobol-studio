@@ -75,6 +75,8 @@ function useStudioState(samples: Sample[]) {
   const [focus, setFocus] = useState<SrcLoc | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  /** First-visit welcome or guided tour (components/Onboarding.tsx); null when neither is open. */
+  const [guide, setGuide] = useState<"welcome" | "tour" | null>(null);
   const nextToastId = useRef(1);
   /** Bumped on every sample switch: a response that comes back for an older sample is dropped (#42). */
   const generation = useRef(0);
@@ -294,6 +296,8 @@ function useStudioState(samples: Sample[]) {
     busy,
     runAction,
     toasts,
+    guide,
+    setGuide,
     notify,
     dismiss,
   };

@@ -3,6 +3,7 @@ import { ActionBar } from "@/components/ActionBar";
 import { EdgecasePanel } from "@/components/EdgecasePanel";
 import { EditorPanel } from "@/components/EditorPanel";
 import { KeyboardShortcuts } from "@/components/KeyboardShortcuts";
+import { Onboarding } from "@/components/Onboarding";
 import { SimulatorPanel } from "@/components/SimulatorPanel";
 import { StatusBar } from "@/components/StatusBar";
 import { StudioProvider } from "@/components/StudioProvider";
@@ -28,6 +29,7 @@ export default function Home() {
       </div>
       <Toaster />
       <KeyboardShortcuts />
+      <Onboarding />
     </StudioProvider>
   );
 }

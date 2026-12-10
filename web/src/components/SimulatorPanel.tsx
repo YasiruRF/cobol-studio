@@ -45,7 +45,7 @@ export function SimulatorPanel() {
   ];
 
   return (
-    <Panel title="Simulator" badge={<OriginBadge live={origin.run === "live"} />}>
+    <Panel title="Simulator" hint="Run it one step at a time" badge={<OriginBadge live={origin.run === "live"} />}>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         {controls.map((c) => (
           <button
