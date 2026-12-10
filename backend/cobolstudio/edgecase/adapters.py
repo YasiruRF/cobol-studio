@@ -40,7 +40,12 @@ _SANDBOX = [
     "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m",
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 ]  # fmt: skip
+# uid of `runner` in docker/gnucobol/Dockerfile (first `useradd` on Debian).
+_SANDBOX_UID = 1000
 # Host variables a command adapter may see. Anything else (API keys, cloud credentials) is dropped.
+# Defence in depth only: command adapters still run on the host and can read host files, so
+# api/guard.py allowlisting `samples/*.py` is the real boundary (#94). Arbitrary candidates
+# would have to run inside the container sandbox like COBOL does.
 _ENV_ALLOWED = {
     "PATH", "SYSTEMROOT", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
     "LANG", "LC_ALL", "LC_CTYPE", "PYTHONIOENCODING", "PYTHONUTF8",
@@ -87,7 +92,7 @@ def _run_command(
 
 
 def _clean_env() -> dict[str, str]:
-    """The host environment minus secrets: candidates are untrusted code (I-05)."""
+    """The host environment minus secrets (I-05). Filters variables only, not host files (#94)."""
     return {k: v for k, v in os.environ.items() if k.upper() in _ENV_ALLOWED}
 
 
@@ -157,7 +162,7 @@ def _compile(target: CobolTarget, runner: Runner) -> Path:
         return cached
     out = Path(tempfile.mkdtemp(prefix="cobolstudio-cobc-"))
     includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
-    user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+    user = _compile_user(out)
     name = _container_name()
     argv = [
         "docker", "run", "--rm", "--name", name, *_SANDBOX, *user,
@@ -178,6 +183,21 @@ def _compile(target: CobolTarget, runner: Runner) -> Path:
     _compiled[key] = out
     atexit.register(shutil.rmtree, out, ignore_errors=True)
     return out
+
+
+def _compile_user(out: Path) -> list[str]:
+    """`--user` for the compile container: the host uid so /out is writable, never root (#97).
+
+    `--user` overrides the image's `USER runner`. A root API process (in a container, under sudo)
+    would otherwise run cobc as uid 0, so it hands the build dir to the image's runner uid instead.
+    """
+    if not hasattr(os, "getuid"):
+        return []  # Windows: Docker Desktop keeps the image's non-root `runner` user
+    uid, gid = os.getuid(), os.getgid()
+    if uid == 0:
+        os.chown(out, _SANDBOX_UID, _SANDBOX_UID)
+        uid = gid = _SANDBOX_UID
+    return ["--user", f"{uid}:{gid}"]
 
 
 def _spawn(

@@ -103,10 +103,28 @@ def test_compile_timeout_kills_its_container(monkeypatch: pytest.MonkeyPatch, tm
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     adapters._compiled.clear()
+    target = _cobol_spec().cobol
+    assert target is not None
     with pytest.raises(subprocess.TimeoutExpired):
-        adapters._compile(_cobol_spec().cobol, fake)  # type: ignore[arg-type]
+        adapters._compile(target, fake)
     assert calls[1][:2] == ["docker", "kill"]
     assert "--read-only" in calls[0] and ("--network", "none") in _pairs(calls[0])
+
+
+def test_compile_never_runs_as_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # #97: a root API process must not pass `--user 0:0` (it overrides the image's runner user).
+    chowned: list[tuple[str, int, int]] = []
+    monkeypatch.setattr(adapters.os, "getuid", lambda: 0, raising=False)
+    monkeypatch.setattr(adapters.os, "getgid", lambda: 0, raising=False)
+    monkeypatch.setattr(adapters.os, "chown", lambda p, u, g: chowned.append((str(p), u, g)), raising=False)
+    assert adapters._compile_user(tmp_path) == ["--user", "1000:1000"]
+    assert chowned == [(str(tmp_path), 1000, 1000)]
+
+
+def test_compile_keeps_a_non_root_host_uid(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(adapters.os, "getuid", lambda: 1234, raising=False)
+    monkeypatch.setattr(adapters.os, "getgid", lambda: 99, raising=False)
+    assert adapters._compile_user(tmp_path) == ["--user", "1234:99"]
 
 
 def test_command_adapter_gets_no_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,9 +148,15 @@ def test_command_adapter_gets_no_secrets(monkeypatch: pytest.MonkeyPatch) -> Non
 def _image_available() -> bool:
     if shutil.which("docker") is None:
         return False
-    probe = subprocess.run(
-        ["docker", "image", "inspect", adapters._image()], capture_output=True, timeout=30, check=False
-    )
+    try:
+        probe = subprocess.run(
+            ["docker", "image", "inspect", adapters._image()],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False  # #93: a hung dockerd skips the docker tests instead of failing collection
     return probe.returncode == 0
 
 
