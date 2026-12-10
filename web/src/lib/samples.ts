@@ -1,6 +1,7 @@
 // Server-only: reads COBOL samples from the repo's samples/ folder at build/prerender time.
 // Each sub-folder with a .cbl file becomes one sample. A folder that also has mapping.json and a
 // <folder>.py port (samples/loancalc/) gets an EDGECASE request: COBOL reference vs the Python port.
+// An optional stdin.json (array of strings, one per ACCEPT) is sent as stdin when the sample is Run (#76).
 // Local switch: EDGECASE_REFERENCE=port uses <folder>_fixed.py as the reference instead of COBOL, so
 // EDGECASE works without Docker (the COBOL side runs GnuCOBOL in a container). Never use it for the demo.
 import fs from "node:fs";
@@ -11,6 +12,7 @@ export interface Sample {
   id: string;
   source: SourceBundle;
   edgecase: EdgecaseRunRequest | null;
+  stdin: string[];
 }
 
 const SAMPLES = "samples";
@@ -18,6 +20,16 @@ const SAMPLES_DIR = path.join(process.cwd(), "..", SAMPLES);
 const SOURCE_EXT = /\.(cbl|cob|cpy)$/i;
 const MAX_CASES = 50;
 const PORT_REFERENCE = process.env.EDGECASE_REFERENCE === "port";
+
+function readStdin(dir: string): string[] {
+  const file = path.join(dir, "stdin.json");
+  if (!fs.existsSync(file)) return [];
+  const lines: unknown = JSON.parse(fs.readFileSync(file, "utf-8"));
+  if (!Array.isArray(lines) || !lines.every((l) => typeof l === "string")) {
+    throw new Error(`${file} must be a JSON array of strings`);
+  }
+  return lines;
+}
 
 function edgecaseRequest(dir: string, folder: string, main: string): EdgecaseRunRequest | null {
   const port = `${folder}.py`;
@@ -60,7 +72,7 @@ export function loadSamples(): Sample[] {
       if (programs.length === 0) return null;
       const main = programs.find((f) => f.toLowerCase().startsWith(d.name.toLowerCase())) ?? programs[0];
       const files = Object.fromEntries(names.map((f) => [f, fs.readFileSync(path.join(dir, f), "utf-8")]));
-      return { id: main, source: { main, files }, edgecase: edgecaseRequest(dir, d.name, main) };
+      return { id: main, source: { main, files }, edgecase: edgecaseRequest(dir, d.name, main), stdin: readStdin(dir) };
     })
     .filter((s): s is Sample => s !== null);
 }

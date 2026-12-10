@@ -113,7 +113,7 @@ function useStudioState(samples: Sample[]) {
         setCompileResult(fresh(gen, await api.compile({ source })));
         setDirty(false);
       } else if (action === "run") {
-        setTrace(fresh(gen, await api.run({ source })).trace);
+        setTrace(fresh(gen, await api.run({ source, stdin: sample.stdin })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
         const { matched, total } = (await fetchEdgecase(gen, sample.edgecase)).summary;
