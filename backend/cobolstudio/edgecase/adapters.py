@@ -104,10 +104,13 @@ def _run_cobol(
     payload = _pack(mapping.input_layout, mapping, inputs) + b"\n"
     bin_dir = _compile(spec.cobol, runner)
     name = _container_name()
-    argv = [
-        "docker", "run", "--rm", "-i", "--name", name, *_SANDBOX,
-        "-v", f"{bin_dir}:/out:ro", _image(), "/out/prog",
-    ]  # fmt: skip
+    if _local():
+        argv = [str(bin_dir / "prog")]
+    else:
+        argv = [
+            "docker", "run", "--rm", "-i", "--name", name, *_SANDBOX,
+            "-v", f"{bin_dir}:/out:ro", _image(), "/out/prog",
+        ]  # fmt: skip
     completed = _killing_on_timeout(runner, name, lambda: _spawn(runner, argv, payload, spec))
     if completed.returncode != 0:
         return "crash", None, _text(completed.stderr)
@@ -119,6 +122,14 @@ def _run_cobol(
     except (ValueError, InvalidOperation) as exc:
         return "invalid_output", None, str(exc)
     return "ok", outputs, _text(completed.stderr)
+
+
+def _local() -> bool:
+    """COBC_LOCAL=1: call cobc and the binary directly, for hosts without docker (the API image).
+
+    ponytail: no per-run docker sandbox here; the container is the boundary. Programs are repo files only.
+    """
+    return os.environ.get("COBC_LOCAL", "").lower() in {"1", "true", "yes"}
 
 
 def _image() -> str:
@@ -156,14 +167,18 @@ def _compile(target: CobolTarget, runner: Runner) -> Path:
     if cached is not None and (cached / "prog").exists():
         return cached
     out = Path(tempfile.mkdtemp(prefix="cobolstudio-cobc-"))
-    includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
-    user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
     name = _container_name()
-    argv = [
-        "docker", "run", "--rm", "--name", name, *_SANDBOX, *user,
-        "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
-        "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
-    ]  # fmt: skip
+    if _local():
+        includes = [arg for folder in target.copybook_dirs for arg in ("-I", str(_REPO / folder))]
+        argv = ["cobc", "-x", "-free", *includes, "-o", str(out / "prog"), str(source)]
+    else:
+        includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
+        user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+        argv = [
+            "docker", "run", "--rm", "--name", name, *_SANDBOX, *user,
+            "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
+            "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
+        ]  # fmt: skip
     try:
         completed = _killing_on_timeout(
             runner,

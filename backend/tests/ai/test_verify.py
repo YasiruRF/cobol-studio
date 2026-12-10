@@ -234,3 +234,11 @@ def test_config_never_exposes_key():
     assert cfg.model == "m" and cfg.require_api_key() == "secret-value"
     with pytest.raises(MissingApiKeyError):
         load_config({}).require_api_key()
+
+
+def test_config_prefers_roar_gateway_when_set():
+    env = {"GEMINI_API_KEY": "g", "ROAR_API_KEY": "r-secret", "ROAR_BASE_URL": "https://gw/v1"}
+    cfg = load_config(env)
+    assert cfg.require_api_key() == "r-secret" and cfg.base_url == "https://gw/v1"
+    assert cfg.model == "gemini-3.8-flash" and "r-secret" not in repr(cfg)
+    assert load_config({"GEMINI_API_KEY": "g", "ROAR_API_KEY": "r"}).base_url is None  # needs both
