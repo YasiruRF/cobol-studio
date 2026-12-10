@@ -70,7 +70,7 @@ The agents only see the program through **read-only grounding tools** (IR, sourc
 
 In the deployed app, ADK reaches Gemini through the **Roar AI gateway** (`ROAR_BASE_URL`, an OpenAI-compatible endpoint, through ADK's LiteLLM model). In local development it calls the Gemini API directly (`GEMINI_API_KEY`). The model is still Gemini either way; see `backend/cobolstudio/ai/config.py` and `ai/llm.py`.
 
-> **Proof that the deployed app uses Gemini through Roar AI:** TODO (team): add a screenshot of the Roar AI console showing the `cobol-studio` API app's requests to `gemini-3.8-flash`, and save it as `docs/submission/proof/roar-gemini.png`.
+> **Proof that the deployed app uses Gemini through Roar AI:** the Roar AI console's recent requests, all `gemini-3.8-flash` with status 200 ([`proof/roar-gemini.png`](proof/roar-gemini.png)).
 >
 > ![Gemini via Roar AI](proof/roar-gemini.png)
 
@@ -153,7 +153,7 @@ Everything in the demo video runs on the live deployment, with live Gemini:
 
 **Did your team use Google Antigravity to build it?** **Yes.** Antigravity was used for the codebase audit, the CI and templates, and the contract and task docs (see `AI_TOOLS.md`).
 
-> **Proof:** TODO (team): add a screenshot of this project open in Google Antigravity as `docs/submission/proof/antigravity.png`.
+> **Proof:** the cobol-studio repository open in the Antigravity IDE ([`proof/antigravity.png`](proof/antigravity.png)). Attach this image in the portal.
 >
 > ![COBOL Studio in Google Antigravity](proof/antigravity.png)
 
