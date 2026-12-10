@@ -1,0 +1,40 @@
+# Production-style stack: `docker compose -f docker/compose.yml up --build` from the repo root.
+# Web on :3000 proxies /api/* to the backend. Put GEMINI_API_KEY in backend/.env (gitignored) or
+# the shell environment; it is never baked into an image.
+name: cobolstudio
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend/Dockerfile
+    env_file:
+      - path: ../backend/.env
+        required: false
+    environment:
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      COBOLSTUDIO_AI_CACHE_DIR: /data/ai_cache
+      COBOLSTUDIO_AI_CACHE_ONLY: ${COBOLSTUDIO_AI_CACHE_ONLY:-0}
+      COBOLSTUDIO_AI_RPM: ${COBOLSTUDIO_AI_RPM:-10}
+      COBOLSTUDIO_AI_MAX_CONCURRENCY: ${COBOLSTUDIO_AI_MAX_CONCURRENCY:-2}
+    volumes:
+      - ai_cache:/data/ai_cache
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/web/Dockerfile
+      args:
+        API_URL: http://backend:8000
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  ai_cache:

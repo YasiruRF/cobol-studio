@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -11,6 +12,7 @@ from cobolstudio.ai.code_analyst import CacheMissError, CodeAnalyst
 from cobolstudio.ai.config import AiConfig, MissingApiKeyError, load_config
 from cobolstudio.ai.failure_analyst import FailureAnalyst
 from cobolstudio.ai.llm import AdkModelClient, AiOutputError, AiUpstreamError, ModelClient
+from cobolstudio.ai.ratelimit import AiRateLimitedError, RateLimitedClient, RateLimiter
 from cobolstudio.ai.rules import RuleCataloguer
 from cobolstudio.ai.tools import GroundingContext, ToolError
 from cobolstudio.contracts.ai import ExplainRequest, Explanation, RuleCatalogue
@@ -26,8 +28,21 @@ def get_config() -> AiConfig:
     return load_config()
 
 
+_limiters: dict[tuple[int, int], RateLimiter] = {}
+_limiters_lock = threading.Lock()
+
+
+def shared_limiter(config: AiConfig) -> RateLimiter:
+    """One limiter per process (per limit setting), shared by every request."""
+    key = (config.requests_per_minute, config.max_concurrency)
+    with _limiters_lock:
+        if key not in _limiters:
+            _limiters[key] = RateLimiter(config.requests_per_minute, config.max_concurrency)
+        return _limiters[key]
+
+
 def get_model_client(config: Annotated[AiConfig, Depends(get_config)]) -> ModelClient:
-    return AdkModelClient(config)
+    return RateLimitedClient(AdkModelClient(config), shared_limiter(config))
 
 
 def get_workspace(request: Request) -> Workspace:
@@ -53,6 +68,8 @@ def _ai_error(exc: Exception) -> ApiException:
         )
     if isinstance(exc, CacheMissError):
         return ApiException(503, "AI_CACHE_MISS", "no cached AI response for this request")
+    if isinstance(exc, AiRateLimitedError):
+        return ApiException(429, "AI_RATE_LIMITED", "too many AI requests; wait a moment and try again")
     if isinstance(exc, AiOutputError):
         return ApiException(502, "AI_BAD_OUTPUT", "the AI returned invalid output; try again")
     if isinstance(exc, AiUpstreamError):
@@ -69,7 +86,7 @@ def explain(req: ExplainRequest, config: Config, client: Client, space: Space) -
     agent_cls = FailureAnalyst if req.target_kind == "discrepancy" else CodeAnalyst
     try:
         return agent_cls(client, config, cache).explain(req, ctx)
-    except (MissingApiKeyError, AiOutputError, AiUpstreamError, ToolError) as exc:
+    except (MissingApiKeyError, AiOutputError, AiUpstreamError, AiRateLimitedError, ToolError) as exc:
         raise _ai_error(exc) from exc
 
 
@@ -83,5 +100,5 @@ def rules(req: RulesRequest, config: Config, client: Client, space: Space) -> Ru
     cache = ResponseCache(config.cache_dir)
     try:
         return RuleCataloguer(client, config, cache).propose(req.paragraphs, ctx).catalogue
-    except (MissingApiKeyError, AiOutputError, AiUpstreamError, ToolError) as exc:
+    except (MissingApiKeyError, AiOutputError, AiUpstreamError, AiRateLimitedError, ToolError) as exc:
         raise _ai_error(exc) from exc
