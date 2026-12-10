@@ -3,7 +3,8 @@
 # API_URL is the backend the /api/* rewrite proxies to. Next.js resolves rewrites at build time,
 # so it is a build argument (set it again at runtime only for documentation; it is not re-read).
 FROM node:22-slim AS build
-ARG API_URL=http://backend:8000
+# Default targets the Roar AI-hosted backend (Roar passes no build args); compose overrides it.
+ARG API_URL=https://cobol-studio-5d4d.roarai.app
 ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
