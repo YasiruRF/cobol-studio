@@ -9,6 +9,7 @@ starts the compiled binary in a network-less container.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import uuid
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -29,7 +31,20 @@ Runner = Callable[..., subprocess.CompletedProcess[bytes]]
 
 _REPO = Path(__file__).resolve().parents[3]
 _COMPILE_TIMEOUT_S = 120
-_SANDBOX = ["--network", "none", "--memory", "256m", "--cpus", "1"]
+_KILL_TIMEOUT_S = 10
+# I-05: no network, capped memory (no extra swap) / CPU / processes, read-only root with a small
+# writable /tmp, no Linux capabilities and no privilege escalation. The image runs as `runner`.
+_SANDBOX = [
+    "--network", "none",
+    "--memory", "256m", "--memory-swap", "256m", "--cpus", "1", "--pids-limit", "64",
+    "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m",
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+]  # fmt: skip
+# Host variables a command adapter may see. Anything else (API keys, cloud credentials) is dropped.
+_ENV_ALLOWED = {
+    "PATH", "SYSTEMROOT", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
+    "LANG", "LC_ALL", "LC_CTYPE", "PYTHONIOENCODING", "PYTHONUTF8",
+}  # fmt: skip
 _compiled: dict[tuple[str, str], Path] = {}
 
 
@@ -67,8 +82,13 @@ def _run_command(
 ) -> tuple[ExecStatus, dict[str, str | None] | None, str]:
     if not spec.command:
         return "crash", None, "command adapter has an empty command"
-    completed = _spawn(runner, list(spec.command), _stdin_json(mapping, inputs), spec)
+    completed = _spawn(runner, list(spec.command), _stdin_json(mapping, inputs), spec, env=_clean_env())
     return _from_process(completed, mapping)
+
+
+def _clean_env() -> dict[str, str]:
+    """The host environment minus secrets: candidates are untrusted code (I-05)."""
+    return {k: v for k, v in os.environ.items() if k.upper() in _ENV_ALLOWED}
 
 
 def _run_cobol(
@@ -83,8 +103,12 @@ def _run_cobol(
             raise ValueError("cobol paths must stay inside the project")
     payload = _pack(mapping.input_layout, mapping, inputs) + b"\n"
     bin_dir = _compile(spec.cobol, runner)
-    argv = ["docker", "run", "--rm", "-i", *_SANDBOX, "-v", f"{bin_dir}:/out:ro", _image(), "/out/prog"]
-    completed = _spawn(runner, argv, payload, spec)
+    name = _container_name()
+    argv = [
+        "docker", "run", "--rm", "-i", "--name", name, *_SANDBOX,
+        "-v", f"{bin_dir}:/out:ro", _image(), "/out/prog",
+    ]  # fmt: skip
+    completed = _killing_on_timeout(runner, name, lambda: _spawn(runner, argv, payload, spec))
     if completed.returncode != 0:
         return "crash", None, _text(completed.stderr)
     stdout = completed.stdout or b""
@@ -101,6 +125,29 @@ def _image() -> str:
     return os.environ.get("COBC_DOCKER_IMAGE", "cobolstudio/gnucobol:latest")
 
 
+def _container_name() -> str:
+    return f"cobolstudio-{uuid.uuid4().hex[:16]}"
+
+
+def _killing_on_timeout(
+    runner: Runner,
+    name: str,
+    start: Callable[[], subprocess.CompletedProcess[bytes]],
+) -> subprocess.CompletedProcess[bytes]:
+    """Run `start`; on timeout also kill the container.
+
+    The subprocess timeout only kills the docker CLI client: the container itself (a runaway
+    COBOL loop) would keep running at full CPU until it ended on its own.
+    """
+    try:
+        return start()
+    except subprocess.TimeoutExpired:
+        # Best effort: the timeout re-raised below is what the caller reports.
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            runner(["docker", "kill", name], capture_output=True, timeout=_KILL_TIMEOUT_S, shell=False)
+        raise
+
+
 def _compile(target: CobolTarget, runner: Runner) -> Path:
     """Compile once per (program, source hash); return the dir holding `prog`."""
     source = _REPO / target.program
@@ -111,13 +158,18 @@ def _compile(target: CobolTarget, runner: Runner) -> Path:
     out = Path(tempfile.mkdtemp(prefix="cobolstudio-cobc-"))
     includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
     user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+    name = _container_name()
     argv = [
-        "docker", "run", "--rm", *_SANDBOX, *user,
+        "docker", "run", "--rm", "--name", name, *_SANDBOX, *user,
         "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
         "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
     ]  # fmt: skip
     try:
-        completed = runner(argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False)
+        completed = _killing_on_timeout(
+            runner,
+            name,
+            lambda: runner(argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False),
+        )
         if completed.returncode != 0:
             raise CompileError(f"cobc failed: {_text(completed.stderr)}")
     except BaseException:
@@ -133,6 +185,7 @@ def _spawn(
     argv: list[str],
     payload: bytes,
     spec: AdapterSpec,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     return runner(
         argv,
@@ -140,6 +193,7 @@ def _spawn(
         capture_output=True,
         timeout=spec.timeout_ms / 1000,
         cwd=spec.cwd,
+        env=env,
         shell=False,
     )
 
