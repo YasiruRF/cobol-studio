@@ -153,7 +153,7 @@ Everything in the demo video runs on the live deployment, with live Gemini:
 
 **Did your team use Google Antigravity to build it?** **Yes.** Antigravity was used for the codebase audit, the CI and templates, and the contract and task docs (see `AI_TOOLS.md`).
 
-> **Proof:** TODO (team): add a screenshot of this project open in Google Antigravity as `docs/submission/proof/antigravity.png`.
+> **Proof:** the cobol-studio repository open in the Antigravity IDE ([`proof/antigravity.png`](proof/antigravity.png)). Attach this image in the portal.
 >
 > ![COBOL Studio in Google Antigravity](proof/antigravity.png)
 
