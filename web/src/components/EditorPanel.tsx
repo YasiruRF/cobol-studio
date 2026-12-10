@@ -98,6 +98,7 @@ export function EditorPanel() {
   return (
     <Panel
       title={main ? `${main}${dirty ? " •" : ""}` : "Editor"}
+      hint="The original COBOL program"
       badge={<OriginBadge live={origin.compile === "live"} />}
     >
       {sample && main ? (

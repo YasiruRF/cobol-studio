@@ -80,6 +80,7 @@ export function Workspace({ panels }: { panels: Record<PanelId, ReactNode> }) {
         // Hidden panels stay mounted so editor/graph state survives maximize.
         <div
           key={id}
+          data-tour={id}
           className={`flex min-h-0 min-w-0 flex-col ${maximized && maximized !== id ? "hidden" : ""}`}
           style={maximized ? { gridArea: "1 / 1" } : { gridColumn: i % 2 ? 3 : 1, gridRow: i < 2 ? 1 : 3 }}
         >

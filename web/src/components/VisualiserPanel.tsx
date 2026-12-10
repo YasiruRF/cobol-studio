@@ -154,7 +154,7 @@ export function VisualiserPanel() {
   const program = compileResult.program;
 
   return (
-    <Panel title="Visualiser" badge={<OriginBadge live={origin.compile === "live"} />}>
+    <Panel title="Visualiser" hint="Map of the program's paths" badge={<OriginBadge live={origin.compile === "live"} />}>
       <div className="flex h-full flex-col">
         <div role="tablist" aria-label="Visualiser views" className="mb-2 flex gap-1 text-xs">
           {TABS.map((t) => (
