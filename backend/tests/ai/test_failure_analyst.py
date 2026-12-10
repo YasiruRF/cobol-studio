@@ -192,6 +192,40 @@ def test_explain_discrepancy_is_not_served_stale_across_runs(ctx, tmp_path):
     assert len(client.calls) == 2
 
 
+def test_identical_rerun_with_new_ids_is_a_cache_hit(ctx, tmp_path):
+    """I-06: run_id / trace_id are fresh per request; a recorded demo answer must still be found."""
+    cache = ResponseCache(tmp_path)
+    client = FakeClient(explanation_reply())
+    analyst = FailureAnalyst(client, CFG, cache, now=lambda: NOW)
+    analyst.explain_discrepancy("d-0001", ctx, "LOANCALC")
+    same = GroundingContext(
+        sources=ctx.sources,
+        program=ctx.program,
+        trace=ctx.trace,
+        run=ctx.run.model_copy(update={"run_id": "r-0-fresh"}),
+        mapping=ctx.mapping,
+    )
+    analyst.explain_discrepancy("d-0001", same, "LOANCALC")
+    assert len(client.calls) == 1
+
+
+def test_different_trace_is_a_cache_miss(ctx, tmp_path):
+    cache = ResponseCache(tmp_path)
+    client = FakeClient(explanation_reply(), explanation_reply())
+    analyst = FailureAnalyst(client, CFG, cache, now=lambda: NOW)
+    analyst.explain_discrepancy("d-0001", ctx, "LOANCALC")
+    outcome = ctx.trace.outcome.model_copy(update={"stdout": "something else"})
+    other = GroundingContext(
+        sources=ctx.sources,
+        program=ctx.program,
+        trace=ctx.trace.model_copy(update={"outcome": outcome}),
+        run=ctx.run,
+        mapping=ctx.mapping,
+    )
+    analyst.explain_discrepancy("d-0001", other, "LOANCALC")
+    assert len(client.calls) == 2
+
+
 def test_explain_discrepancy_passes_the_run_id(ctx):
     seen = []
 

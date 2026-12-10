@@ -76,6 +76,15 @@ def target_facts(req: ExplainRequest, ctx: GroundingContext) -> dict[str, Any]:
     return {"program_id": ctx.program.program_id, "paragraphs": [p.name for p in ctx.program.paragraphs]}
 
 
+def context_digest(ctx: GroundingContext) -> dict[str, str | None]:
+    """Content of the trace and EDGECASE run the tools can read; no ids or timings."""
+    found = [d.model_dump(mode="json", by_alias=True) for d in ctx.discrepancies()]
+    return {
+        "trace": digest(ctx.trace.model_dump(mode="json")) if ctx.trace is not None else None,
+        "found": digest(found) if ctx.run is not None else None,
+    }
+
+
 class CodeAnalyst:
     agent: Literal["code_analyst", "failure_analyst"] = AGENT
     instruction: str = INSTRUCTION
@@ -100,7 +109,10 @@ class CodeAnalyst:
         key = make_key(
             self.agent,
             {
-                "req": req.model_dump(mode="json"),
+                # trace_id / run_id are fresh per request (t-<uuid>, r-<seed>-<uuid>): key on what
+                # they point to instead, so a recorded answer is reused for an identical re-run.
+                "req": req.model_dump(mode="json", exclude={"trace_id", "run_id"}),
+                "data": context_digest(ctx),
                 "src": sources_digest(ctx),
                 # Facts change when the target's data changes (e.g. d-0001 of a new EDGECASE run).
                 "facts": digest(facts),
