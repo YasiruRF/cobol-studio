@@ -1,0 +1,165 @@
+{
+  "mapping_version": "0.2.0",
+  "input_layout": {
+    "layout_version": "0.3.0",
+    "name": "REMIT-IN",
+    "length": 16,
+    "fields": [
+      {
+        "path": "REMIT-IN",
+        "name": "REMIT-IN",
+        "level": 1,
+        "offset": 0,
+        "length": 16,
+        "usage": "DISPLAY",
+        "is_group": true,
+        "src": {
+          "file": "REMIT.cbl",
+          "line": 8,
+          "col": 1
+        }
+      },
+      {
+        "path": "REMIT-IN.SEND-AMOUNT",
+        "name": "SEND-AMOUNT",
+        "level": 5,
+        "offset": 0,
+        "length": 9,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9(7)V99",
+          "category": "NUMERIC",
+          "digits": 9,
+          "scale": 2,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "REMIT.cbl",
+          "line": 9,
+          "col": 5
+        }
+      },
+      {
+        "path": "REMIT-IN.FX-RATE",
+        "name": "FX-RATE",
+        "level": 5,
+        "offset": 9,
+        "length": 7,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9(3)V9(4)",
+          "category": "NUMERIC",
+          "digits": 7,
+          "scale": 4,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "REMIT.cbl",
+          "line": 10,
+          "col": 5
+        }
+      }
+    ],
+    "src": {
+      "file": "REMIT.cbl",
+      "line": 8,
+      "col": 1
+    }
+  },
+  "output_layout": {
+    "layout_version": "0.3.0",
+    "name": "REMIT-OUT",
+    "length": 18,
+    "fields": [
+      {
+        "path": "REMIT-OUT",
+        "name": "REMIT-OUT",
+        "level": 1,
+        "offset": 0,
+        "length": 18,
+        "usage": "DISPLAY",
+        "is_group": true,
+        "src": {
+          "file": "REMIT.cbl",
+          "line": 11,
+          "col": 1
+        }
+      },
+      {
+        "path": "REMIT-OUT.FEE",
+        "name": "FEE",
+        "level": 5,
+        "offset": 0,
+        "length": 7,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9(5)V99",
+          "category": "NUMERIC",
+          "digits": 7,
+          "scale": 2,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "REMIT.cbl",
+          "line": 12,
+          "col": 5
+        }
+      },
+      {
+        "path": "REMIT-OUT.LKR-CREDITED",
+        "name": "LKR-CREDITED",
+        "level": 5,
+        "offset": 7,
+        "length": 11,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9(9)V99",
+          "category": "NUMERIC",
+          "digits": 11,
+          "scale": 2,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "REMIT.cbl",
+          "line": 13,
+          "col": 5
+        }
+      }
+    ],
+    "src": {
+      "file": "REMIT.cbl",
+      "line": 11,
+      "col": 1
+    }
+  },
+  "fields": [
+    {
+      "cobol_path": "REMIT-IN.SEND-AMOUNT",
+      "json_path": "send_amount",
+      "direction": "in",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "REMIT-IN.FX-RATE",
+      "json_path": "fx_rate",
+      "direction": "in",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "REMIT-OUT.FEE",
+      "json_path": "fee",
+      "direction": "out",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "REMIT-OUT.LKR-CREDITED",
+      "json_path": "lkr_credited",
+      "direction": "out",
+      "json_type": "number"
+    }
+  ]
+}

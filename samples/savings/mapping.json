@@ -1,0 +1,246 @@
+{
+  "mapping_version": "0.2.0",
+  "input_layout": {
+    "layout_version": "0.3.0",
+    "name": "ACCT-IN",
+    "length": 18,
+    "fields": [
+      {
+        "path": "ACCT-IN",
+        "name": "ACCT-IN",
+        "level": 1,
+        "offset": 0,
+        "length": 18,
+        "usage": "DISPLAY",
+        "is_group": true,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 9,
+          "col": 1
+        }
+      },
+      {
+        "path": "ACCT-IN.BALANCE",
+        "name": "BALANCE",
+        "level": 5,
+        "offset": 0,
+        "length": 11,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "S9(9)V99",
+          "category": "NUMERIC",
+          "digits": 11,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 10,
+          "col": 5
+        }
+      },
+      {
+        "path": "ACCT-IN.ANNUAL-RATE",
+        "name": "ANNUAL-RATE",
+        "level": 5,
+        "offset": 11,
+        "length": 4,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "99V99",
+          "category": "NUMERIC",
+          "digits": 4,
+          "scale": 2,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 11,
+          "col": 5
+        }
+      },
+      {
+        "path": "ACCT-IN.DAYS-IN-MONTH",
+        "name": "DAYS-IN-MONTH",
+        "level": 5,
+        "offset": 15,
+        "length": 2,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "99",
+          "category": "NUMERIC",
+          "digits": 2,
+          "scale": 0,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 12,
+          "col": 5
+        }
+      },
+      {
+        "path": "ACCT-IN.CUSTOMER-TYPE",
+        "name": "CUSTOMER-TYPE",
+        "level": 5,
+        "offset": 17,
+        "length": 1,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "9",
+          "category": "NUMERIC",
+          "digits": 1,
+          "scale": 0,
+          "signed": false
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 13,
+          "col": 5
+        }
+      }
+    ],
+    "src": {
+      "file": "SAVINGS.cbl",
+      "line": 9,
+      "col": 1
+    }
+  },
+  "output_layout": {
+    "layout_version": "0.3.0",
+    "name": "ACCT-OUT",
+    "length": 29,
+    "fields": [
+      {
+        "path": "ACCT-OUT",
+        "name": "ACCT-OUT",
+        "level": 1,
+        "offset": 0,
+        "length": 29,
+        "usage": "DISPLAY",
+        "is_group": true,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 17,
+          "col": 1
+        }
+      },
+      {
+        "path": "ACCT-OUT.GROSS-INTEREST",
+        "name": "GROSS-INTEREST",
+        "level": 5,
+        "offset": 0,
+        "length": 9,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "S9(7)V99",
+          "category": "NUMERIC",
+          "digits": 9,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 18,
+          "col": 5
+        }
+      },
+      {
+        "path": "ACCT-OUT.TAX-WITHHELD",
+        "name": "TAX-WITHHELD",
+        "level": 5,
+        "offset": 9,
+        "length": 9,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "S9(7)V99",
+          "category": "NUMERIC",
+          "digits": 9,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 19,
+          "col": 5
+        }
+      },
+      {
+        "path": "ACCT-OUT.NEW-BALANCE",
+        "name": "NEW-BALANCE",
+        "level": 5,
+        "offset": 18,
+        "length": 11,
+        "usage": "DISPLAY",
+        "pic": {
+          "raw": "S9(9)V99",
+          "category": "NUMERIC",
+          "digits": 11,
+          "scale": 2,
+          "signed": true
+        },
+        "is_group": false,
+        "src": {
+          "file": "SAVINGS.cbl",
+          "line": 20,
+          "col": 5
+        }
+      }
+    ],
+    "src": {
+      "file": "SAVINGS.cbl",
+      "line": 17,
+      "col": 1
+    }
+  },
+  "fields": [
+    {
+      "cobol_path": "ACCT-IN.BALANCE",
+      "json_path": "balance",
+      "direction": "in",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "ACCT-IN.ANNUAL-RATE",
+      "json_path": "annual_rate",
+      "direction": "in",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "ACCT-IN.DAYS-IN-MONTH",
+      "json_path": "days_in_month",
+      "direction": "in",
+      "json_type": "integer"
+    },
+    {
+      "cobol_path": "ACCT-IN.CUSTOMER-TYPE",
+      "json_path": "customer_type",
+      "direction": "in",
+      "json_type": "integer"
+    },
+    {
+      "cobol_path": "ACCT-OUT.GROSS-INTEREST",
+      "json_path": "gross_interest",
+      "direction": "out",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "ACCT-OUT.TAX-WITHHELD",
+      "json_path": "tax_withheld",
+      "direction": "out",
+      "json_type": "number"
+    },
+    {
+      "cobol_path": "ACCT-OUT.NEW-BALANCE",
+      "json_path": "new_balance",
+      "direction": "out",
+      "json_type": "number"
+    }
+  ]
+}
