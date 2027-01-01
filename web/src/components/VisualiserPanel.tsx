@@ -1,14 +1,14 @@
 "use client";
-// Visualiser (W-04). "Flow" and "Data" are deterministic facts from the IR (basic-block CFG with the
-// trace's executed path and current block; which paragraphs read and write each field). "Rules" is
-// Gemini's interpretation, kept on its own tab in the AI colour for a person to review.
+// Visualiser (W-04). "Flow" and "Data" are deterministic facts from the IR (paragraph call map and
+// focused per-paragraph basic-block flowchart laid out top-down with dagre). "Rules" is Gemini's
+// interpretation, kept on its own tab in the AI colour for a person to review.
 import "@xyflow/react/style.css";
-import { Background, Controls, MarkerType, MiniMap, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import { Background, Controls, MarkerType, MiniMap, Position, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import { useMemo, useState } from "react";
 import { OriginBadge, Panel } from "@/components/Panel";
 import { RuleCatalogue } from "@/components/RuleCatalogue";
 import { useStudio } from "@/components/StudioProvider";
-import { buildCfg, dataFlow, executedPath, fieldLine, paragraphCfg, type CfgBlock, type CfgEdge } from "@/lib/cfg";
+import { buildCfg, dataFlow, executedPath, fieldLine, layoutGraph, paragraphCfg, type CfgBlock, type CfgEdge } from "@/lib/cfg";
 import type { Program } from "@/types/contracts";
 
 const TABS = ["Flow", "Data", "Rules"] as const;
@@ -23,49 +23,90 @@ const C = {
   surface: "#252526",
   raised: "#2d2d30",
   accent: "#3b82f6",
+  ok: "#22c55e",
   warn: "#f59e0b",
   current: "#3a3222",
-  groupBg: "rgba(37, 37, 38, 0.55)",
 };
 
-const EDGE_LABEL: Partial<Record<CfgEdge["kind"], string>> = { true: "true", false: "false", perform: "PERFORM" };
+const EDGE_LABEL: Partial<Record<CfgEdge["kind"], string>> = {
+  true: "true",
+  false: "false",
+  perform: "PERFORM",
+  fallthrough: "next",
+};
 
-const BLOCK_W = 210;
-const BLOCK_H_BASE = 34;
+const PARA_W = 196;
+const PARA_H = 56;
+const BLOCK_W = 236;
+const BLOCK_H_BASE = 32;
 const BLOCK_LINE_H = 16;
-const GROUP_PAD_X = 18;
-const GROUP_PAD_TOP = 32;
-const GROUP_PAD_BOTTOM = 16;
-const BLOCK_GAP_Y = 22;
-const COL_GAP = 64;
 
 function blockHeight(b: CfgBlock): number {
   return BLOCK_H_BASE + Math.max(b.lines.length, 1) * BLOCK_LINE_H;
 }
 
+function edgeColor(e: CfgEdge, ran: boolean): string {
+  if (ran) return C.accent;
+  if (e.kind === "true") return C.ok;
+  if (e.kind === "false") return C.warn;
+  return C.muted;
+}
+
 function FlowGraph({ program }: { program: Program }) {
   const { trace, step, setFocus } = useStudio();
-  const [level, setLevel] = useState<"block" | "paragraph">("paragraph");
+  const [level, setLevel] = useState<"paragraph" | "block">("paragraph");
+  const [selectedPara, setSelectedPara] = useState<string | null>(null);
+  const [followStep, setFollowStep] = useState(true);
+  const [showFallthrough, setShowFallthrough] = useState(false);
+
   const blockCfg = useMemo(() => buildCfg(program), [program]);
   const blockPath = useMemo(() => executedPath(trace), [trace]);
   const paras = useMemo(() => paragraphCfg(blockCfg), [blockCfg]);
-  const up = (id: string) => (level === "paragraph" ? (paras.paraOf.get(id) ?? id) : id);
-  const cfg = level === "paragraph" ? paras : blockCfg;
-  const path = {
-    blocks: new Set([...blockPath.blocks].map(up)),
-    moves: new Set([...blockPath.moves].map((m) => m.split("->").map(up).join("->"))),
-  };
-  const currentBlock = trace.events?.[step]?.block;
-  const current = currentBlock ? up(currentBlock) : undefined;
 
-  const nodes: Node[] = useMemo(() => {
+  const paraNames = useMemo(() => paras.blocks.map((b) => b.para), [paras.blocks]);
+  const currentBlock = trace.events?.[step]?.block;
+  const currentPara = currentBlock ? paras.paraOf.get(currentBlock) : undefined;
+  const activePara =
+    (followStep && currentPara && paraNames.includes(currentPara) ? currentPara : null) ??
+    (selectedPara && paraNames.includes(selectedPara) ? selectedPara : null) ??
+    paraNames[0] ??
+    "";
+
+  const { nodes, edges, currentNodeId, executedNodeIds } = useMemo(() => {
     if (level === "paragraph") {
-      return cfg.blocks.map((b, i) => {
-        const ran = path.blocks.has(b.id);
-        const now = b.id === current;
+      const executed = new Set([...blockPath.blocks].map((id) => paras.paraOf.get(id) ?? id));
+      const executedMoves = new Set(
+        [...blockPath.moves].map((m) =>
+          m
+            .split("->")
+            .map((id) => paras.paraOf.get(id) ?? id)
+            .join("->"),
+        ),
+      );
+      // Avoid noisy duplicate edges: hide fallthrough unless toggled on, and never draw fallthrough
+      // when a PERFORM edge already connects the same pair.
+      const performPairs = new Set(paras.edges.filter((e) => e.kind === "perform").map((e) => `${e.source}->${e.target}`));
+      const visibleEdges = paras.edges.filter((e) => {
+        if (e.kind !== "fallthrough") return true;
+        if (performPairs.has(`${e.source}->${e.target}`)) return false;
+        return showFallthrough || executedMoves.has(`${e.source}->${e.target}`);
+      });
+
+      const positions = layoutGraph(
+        paras.blocks.map((b) => ({ id: b.id, width: PARA_W, height: PARA_H })),
+        visibleEdges.map((e) => ({ source: e.source, target: e.target })),
+        { rankdir: "TB", nodesep: 48, ranksep: 64 },
+      );
+
+      const flowNodes: Node[] = paras.blocks.map((b) => {
+        const ran = executed.has(b.id);
+        const now = b.id === currentPara;
+        const pos = positions.get(b.id) ?? { x: 0, y: 0 };
         return {
           id: b.id,
-          position: { x: i * (BLOCK_W + COL_GAP), y: (i % 2) * 28 },
+          position: pos,
+          sourcePosition: Position.Bottom,
+          targetPosition: Position.Top,
           data: {
             label: (
               <div className="text-left font-mono">
@@ -74,139 +115,133 @@ function FlowGraph({ program }: { program: Program }) {
               </div>
             ),
             line: b.line,
+            para: b.para,
           },
           style: {
-            width: BLOCK_W,
+            width: PARA_W,
+            height: PARA_H,
             padding: "8px 10px",
             borderRadius: 8,
             color: C.fg,
             background: now ? C.current : C.raised,
             border: `1.5px solid ${now ? C.warn : ran ? C.accent : C.line}`,
-            opacity: ran || now ? 1 : 0.68,
-            boxShadow: now ? `0 0 0 2px rgba(245,158,11,0.22)` : undefined,
+            opacity: ran || now ? 1 : 0.72,
+            boxShadow: now ? "0 0 0 2px rgba(245,158,11,0.22)" : undefined,
           },
         };
       });
-    }
 
-    // Basic block view: group blocks inside clean paragraph container nodes (React Flow subflows).
-    const byPara = new Map<string, CfgBlock[]>();
-    for (const b of blockCfg.blocks) {
-      const list = byPara.get(b.para) ?? [];
-      list.push(b);
-      byPara.set(b.para, list);
-    }
-
-    const result: Node[] = [];
-    let cursorX = 0;
-    for (const [para, blocks] of byPara.entries()) {
-      const groupId = `group:${para}`;
-      let y = GROUP_PAD_TOP;
-      const children: Node[] = [];
-      for (const b of blocks) {
-        const h = blockHeight(b);
-        const ran = path.blocks.has(b.id);
-        const now = b.id === current;
-        children.push({
-          id: b.id,
-          parentId: groupId,
-          extent: "parent",
-          position: { x: GROUP_PAD_X, y },
-          data: {
-            label: (
-              <div className="text-left font-mono">
-                <div className="flex items-center justify-between text-2xs text-fg-muted">
-                  <span>{b.id.split(".").at(-1) ?? b.id}</span>
-                  {b.line && <span>L{b.line}</span>}
-                </div>
-                <div className="mt-1 space-y-0.5 text-2xs leading-4 text-fg-strong">
-                  {b.lines.map((lineText, idx) => (
-                    <div key={idx} className="truncate" title={lineText}>
-                      {lineText}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ),
-            line: b.line,
-          },
+      const flowEdges: Edge[] = visibleEdges.map((e) => {
+        const ran = executedMoves.has(`${e.source}->${e.target}`);
+        const stroke = edgeColor(e, ran);
+        return {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          type: "smoothstep",
+          label: EDGE_LABEL[e.kind],
+          animated: ran,
+          markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
           style: {
-            width: BLOCK_W,
-            padding: "6px 8px",
-            borderRadius: 6,
-            color: C.fg,
-            background: now ? C.current : C.raised,
-            border: `1.5px solid ${now ? C.warn : ran ? C.accent : C.line}`,
-            opacity: ran || now ? 1 : 0.65,
+            stroke,
+            strokeWidth: ran ? 2 : 1.3,
+            strokeDasharray: e.kind === "fallthrough" ? "4 4" : undefined,
           },
-        });
-        y += h + BLOCK_GAP_Y;
-      }
-      const groupW = BLOCK_W + GROUP_PAD_X * 2;
-      const groupH = y - BLOCK_GAP_Y + GROUP_PAD_BOTTOM;
-      result.push({
-        id: groupId,
-        type: "group",
-        position: { x: cursorX, y: 0 },
-        data: { label: para },
-        style: {
-          width: groupW,
-          height: groupH,
-          borderRadius: 10,
-          border: `1px dashed ${C.line}`,
-          background: C.groupBg,
-          pointerEvents: "none",
-        },
+          labelStyle: { fill: ran ? C.fg : C.muted, fontSize: 10, fontFamily: "var(--font-code-mono), monospace" },
+          labelBgStyle: { fill: C.surface, fillOpacity: 0.92 },
+          labelBgPadding: [4, 2] as [number, number],
+          labelBgBorderRadius: 3,
+        };
       });
-      // Header pill inside the paragraph container
-      result.push({
-        id: `label:${para}`,
-        parentId: groupId,
-        position: { x: 10, y: 6 },
-        draggable: false,
-        selectable: false,
-        data: { label: <span className="font-mono text-2xs font-semibold text-fg-muted">{para}</span> },
-        style: {
-          border: "none",
-          background: "transparent",
-          padding: 0,
-          width: "auto",
-          pointerEvents: "none",
-        },
-      });
-      result.push(...children);
-      cursorX += groupW + COL_GAP;
-    }
-    return result;
-  }, [blockCfg.blocks, cfg.blocks, current, level, path.blocks]);
 
-  const edges: Edge[] = cfg.edges.map((e) => {
-    const ran = path.moves.has(`${e.source}->${e.target}`);
-    const stroke = ran ? C.accent : C.muted;
-    return {
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      type: "smoothstep",
-      label: EDGE_LABEL[e.kind],
-      animated: ran,
-      markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
-      style: {
-        stroke,
-        strokeWidth: ran ? 2 : 1.25,
-        strokeDasharray: e.kind === "perform" || e.kind === "fallthrough" ? "5 4" : undefined,
-      },
-      labelStyle: { fill: ran ? C.fg : C.muted, fontSize: 10, fontFamily: "var(--font-code-mono), monospace" },
-      labelBgStyle: { fill: C.surface, fillOpacity: 0.9 },
-      labelBgPadding: [4, 2] as [number, number],
-      labelBgBorderRadius: 3,
-    };
-  });
+      return { nodes: flowNodes, edges: flowEdges, currentNodeId: currentPara, executedNodeIds: executed };
+    }
+
+    // Focused Basic-blocks view: one paragraph at a time as a clean top-down flowchart.
+    const paraBlocks = blockCfg.blocks.filter((b) => b.para === activePara);
+    const blockIds = new Set(paraBlocks.map((b) => b.id));
+    const internalEdges = blockCfg.edges.filter((e) => blockIds.has(e.source) && blockIds.has(e.target));
+
+    const positions = layoutGraph(
+      paraBlocks.map((b) => ({ id: b.id, width: BLOCK_W, height: blockHeight(b) })),
+      internalEdges.map((e) => ({ source: e.source, target: e.target })),
+      { rankdir: "TB", nodesep: 48, ranksep: 52 },
+    );
+
+    const flowNodes: Node[] = paraBlocks.map((b) => {
+      const h = blockHeight(b);
+      const ran = blockPath.blocks.has(b.id);
+      const now = b.id === currentBlock;
+      const pos = positions.get(b.id) ?? { x: 0, y: 0 };
+      return {
+        id: b.id,
+        position: pos,
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        data: {
+          label: (
+            <div className="text-left font-mono">
+              <div className="flex items-center justify-between text-2xs text-fg-muted">
+                <span>{b.id.split(".").at(-1) ?? b.id}</span>
+                {b.line && <span>L{b.line}</span>}
+              </div>
+              <div className="mt-1 space-y-0.5 text-2xs leading-4 text-fg-strong">
+                {b.lines.map((lineText, idx) => (
+                  <div key={idx} className="truncate" title={lineText}>
+                    {lineText}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ),
+          line: b.line,
+        },
+        style: {
+          width: BLOCK_W,
+          height: h,
+          padding: "6px 8px",
+          borderRadius: 6,
+          color: C.fg,
+          background: now ? C.current : C.raised,
+          border: `1.5px solid ${now ? C.warn : ran ? C.accent : C.line}`,
+          opacity: ran || now ? 1 : 0.72,
+          boxShadow: now ? "0 0 0 2px rgba(245,158,11,0.22)" : undefined,
+        },
+      };
+    });
+
+    const flowEdges: Edge[] = internalEdges.map((e) => {
+      const ran = blockPath.moves.has(`${e.source}->${e.target}`);
+      const stroke = edgeColor(e, ran);
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        type: "smoothstep",
+        label: EDGE_LABEL[e.kind],
+        animated: ran,
+        markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+        style: {
+          stroke,
+          strokeWidth: ran ? 2 : 1.35,
+          strokeDasharray: e.kind === "perform" ? "5 4" : undefined,
+        },
+        labelStyle: { fill: ran ? C.fg : stroke, fontSize: 10, fontFamily: "var(--font-code-mono), monospace" },
+        labelBgStyle: { fill: C.surface, fillOpacity: 0.92 },
+        labelBgPadding: [4, 2] as [number, number],
+        labelBgBorderRadius: 3,
+      };
+    });
+
+    return { nodes: flowNodes, edges: flowEdges, currentNodeId: currentBlock, executedNodeIds: blockPath.blocks };
+  }, [activePara, blockCfg.blocks, blockCfg.edges, blockPath.blocks, blockPath.moves, currentBlock, currentPara, level, paras.blocks, paras.edges, paras.paraOf, showFallthrough]);
+
+  const flowKey = level === "paragraph" ? `para-${showFallthrough}` : `block-${activePara}`;
 
   return (
     <div className="flex h-full min-h-56 flex-col gap-1.5">
-      <div className="relative min-h-0 flex-1 rounded border border-line">
-        <div role="group" aria-label="Graph level" className="absolute left-2 top-2 z-10 flex gap-1 rounded border border-line bg-surface/95 p-0.5 text-2xs">
+      <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+        <div role="group" aria-label="Graph level" className="flex gap-0.5 rounded border border-line bg-surface p-0.5">
           {(["paragraph", "block"] as const).map((l) => (
             <button
               key={l}
@@ -219,17 +254,74 @@ function FlowGraph({ program }: { program: Program }) {
             </button>
           ))}
         </div>
+
+        {level === "paragraph" ? (
+          <button
+            type="button"
+            aria-pressed={showFallthrough}
+            onClick={() => setShowFallthrough((v) => !v)}
+            className={`rounded border px-2 py-0.5 ${showFallthrough ? "border-accent/50 bg-accent/15 text-fg-strong" : "border-line text-fg-muted hover:text-fg"}`}
+            title="Show implicit COBOL source-order fallthrough edges"
+          >
+            Fallthrough
+          </button>
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              {paraNames.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={activePara === p}
+                  onClick={() => {
+                    setFollowStep(false);
+                    setSelectedPara(p);
+                  }}
+                  className={`shrink-0 rounded px-2 py-0.5 font-mono ${
+                    activePara === p
+                      ? "bg-surface-raised text-fg-strong"
+                      : p === currentPara
+                        ? "text-warn hover:text-fg-strong"
+                        : "text-fg-muted hover:text-fg"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-pressed={followStep}
+              onClick={() => setFollowStep((v) => !v)}
+              className={`shrink-0 rounded border px-2 py-0.5 ${followStep ? "border-warn/50 bg-warn/15 text-warn" : "border-line text-fg-muted hover:text-fg"}`}
+              title="Automatically follow the paragraph executing in the Simulator"
+            >
+              Follow step
+            </button>
+          </>
+        )}
+      </div>
+
+      <div className="relative min-h-0 flex-1 rounded border border-line">
         <ReactFlow
           nodes={nodes}
           edges={edges}
-          key={level}
+          key={flowKey}
           fitView
-          fitViewOptions={{ padding: 0.18 }}
+          fitViewOptions={{ padding: 0.2 }}
           nodesDraggable={false}
           nodesConnectable={false}
           onNodeClick={(_, n) => {
             const line = n.data?.line as number | null | undefined;
             if (line) setFocus({ file: program.source_files[0] ?? "", line, col: 1 });
+          }}
+          onNodeDoubleClick={(_, n) => {
+            const para = n.data?.para as string | undefined;
+            if (level === "paragraph" && para) {
+              setFollowStep(false);
+              setSelectedPara(para);
+              setLevel("block");
+            }
           }}
           style={{ background: "transparent" }}
         >
@@ -238,12 +330,13 @@ function FlowGraph({ program }: { program: Program }) {
           <MiniMap
             pannable
             zoomable
-            nodeColor={(n) => (n.id === current ? C.warn : path.blocks.has(n.id) ? C.accent : C.line)}
+            nodeColor={(n) => (n.id === currentNodeId ? C.warn : executedNodeIds.has(n.id) ? C.accent : C.line)}
             maskColor="rgba(30, 30, 30, 0.72)"
             className="!border-line !bg-surface"
           />
         </ReactFlow>
       </div>
+
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-muted">
         <span className="inline-flex items-center gap-1">
           <span className="inline-block size-2 rounded-sm border border-warn bg-warn/20" />
@@ -253,11 +346,13 @@ function FlowGraph({ program }: { program: Program }) {
           <span className="inline-block size-2 rounded-sm border border-accent bg-accent/20" />
           Executed path
         </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-4 border-t border-dashed border-fg-muted" />
-          PERFORM / fallthrough
-        </span>
-        <span className="ml-auto hidden sm:inline">Click any node to jump to its line</span>
+        {level === "paragraph" ? (
+          <span className="ml-auto hidden sm:inline">Double-click a paragraph to inspect its blocks</span>
+        ) : (
+          <span className="ml-auto hidden sm:inline">
+            <span className="text-ok">true</span> / <span className="text-warn">false</span> branch · Click node to jump to line
+          </span>
+        )}
       </div>
     </div>
   );
