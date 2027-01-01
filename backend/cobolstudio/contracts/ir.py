@@ -200,8 +200,33 @@ class Initialize(Strict):
     src: SrcLoc
 
 
+class StringSource(Strict):
+    value: Expr
+    delimited_by: Expr | None = Field(default=None, description="None means DELIMITED BY SIZE")
+
+
+class StringOp(Strict):
+    op: Literal["STRING"] = "STRING"
+    sources: list[StringSource] = Field(min_length=1)
+    into: Ref
+    pointer: Ref | None = None
+    src: SrcLoc
+
+
+class InspectOp(Strict):
+    op: Literal["INSPECT"] = "INSPECT"
+    target: Ref
+    tally_counter: Ref | None = None
+    tally_mode: Literal["ALL", "LEADING", "CHARACTERS"] | None = None
+    tally_pattern: Expr | None = None
+    replace_mode: Literal["ALL", "LEADING", "FIRST"] | None = None
+    replace_from: Expr | None = None
+    replace_to: Expr | None = None
+    src: SrcLoc
+
+
 Instr = Annotated[
-    Union[Move, Compute, PerformCall, Display, Accept, SetTrue, Initialize],
+    Union[Move, Compute, PerformCall, Display, Accept, SetTrue, Initialize, StringOp, InspectOp],
     Field(discriminator="op"),
 ]
 
