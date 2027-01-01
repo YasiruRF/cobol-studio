@@ -97,7 +97,7 @@ def test_parse_valid_pic(raw: str, category: PicCategory, digits: int, scale: in
         ("PV99", "CS3001", "V cannot follow a P which is after the decimal point"),
         ("PPV99", "CS3001", "V cannot follow a P which is after the decimal point"),
         ("P9P9", "CS3001", "P must be at start or end of PICTURE string"),
-        ("ZZ9.99", "CS9001", "unsupported: PICTURE symbol(s) .Z"),
+        ("N(4)", "CS9001", "unsupported: PICTURE symbol(s) N"),
     ],
 )
 def test_parse_invalid_pic(raw: str, code: str, message: str) -> None:
