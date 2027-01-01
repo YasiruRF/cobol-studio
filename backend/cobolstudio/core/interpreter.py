@@ -306,8 +306,8 @@ class _Machine:
         offset, length, _ = self._ref_location(instr.into, into_field)
         buf = bytearray(self.storage[offset : offset + length])
         pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
-        if pos < 0:
-            pos = 0
+        if pos < 0 or pos >= length:
+            return
         for s in instr.sources:
             chunk = self._as_str(self._expr(s.value))
             if s.delimited_by is not None:
@@ -369,8 +369,8 @@ class _Machine:
         offset, length, _ = self._ref_location(instr.source, src_field)
         text = self.storage[offset : offset + length].decode("ascii", errors="replace")
         pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
-        if pos < 0:
-            pos = 0
+        if pos < 0 or pos >= len(text):
+            return
         delims = [(self._as_str(self._expr(d.value)), d.all) for d in instr.delimiters]
         written = 0
         for target in instr.targets:

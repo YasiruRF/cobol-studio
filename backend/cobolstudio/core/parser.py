@@ -576,14 +576,16 @@ class _Parser:
             self.fail("expected at least one target after INTO")
         pointer: ast.Name | None = None
         tallying: ast.Name | None = None
-        if self.accept("WITH"):
-            self.expect("POINTER")
-            pointer = self.name()
-        elif self.accept("POINTER"):
-            pointer = self.name()
-        if self.accept("TALLYING"):
-            self.accept("IN")
-            tallying = self.name()
+        while True:
+            if pointer is None and self.is_word("WITH", "POINTER"):
+                self.accept("WITH")
+                self.expect("POINTER")
+                pointer = self.name()
+            elif tallying is None and self.accept("TALLYING"):
+                self.accept("IN")
+                tallying = self.name()
+            else:
+                break
         self.accept("END-UNSTRING")
         return ast.UnstringStmt(
             source=source,
