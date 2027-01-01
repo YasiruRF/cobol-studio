@@ -30,6 +30,8 @@ _USAGES: Final[dict[str, Usage]] = {
     "DISPLAY": "DISPLAY",
     "COMP": "COMP",
     "COMPUTATIONAL": "COMP",
+    "COMP-4": "COMP",
+    "COMPUTATIONAL-4": "COMP",
     "BINARY": "COMP",
     "COMP-3": "COMP-3",
     "COMPUTATIONAL-3": "COMP-3",
@@ -474,11 +476,10 @@ class _Parser:
         if verb in _UNSUPPORTED_VERBS:
             self.unsupported("NEXT SENTENCE" if verb == "NEXT" else f"{verb} statement", src)
         if verb == "MOVE":
-            if self.is_word("CORRESPONDING", "CORR"):
-                self.unsupported("MOVE CORRESPONDING", src)
-            source = self.operand()
+            corresponding = self.accept("CORRESPONDING", "CORR") is not None
+            source = self.name() if corresponding else self.operand()
             self.expect("TO")
-            return ast.Move(source=source, targets=self.names(), src=src)
+            return ast.Move(source=source, targets=self.names(), src=src, corresponding=corresponding)
         if verb == "COMPUTE":
             return self.compute(src)
         if verb in ("ADD", "SUBTRACT", "MULTIPLY", "DIVIDE"):
@@ -513,7 +514,9 @@ class _Parser:
         # EXIT
         if self.accept("PROGRAM"):
             return ast.Stop(kind="EXIT PROGRAM", src=src)
-        if self.is_word("PARAGRAPH", "SECTION", "PERFORM"):
+        if self.accept("PARAGRAPH"):
+            return ast.Exit(src=src, kind="PARAGRAPH")
+        if self.is_word("SECTION", "PERFORM"):
             self.unsupported(f"EXIT {self.peek().value}", src)
         return ast.Exit(src=src)
 
@@ -704,9 +707,19 @@ class _Parser:
             by = self.expr()
             self.expect("UNTIL")
             until = self.condition()
-            if self.is_word("AFTER"):
-                self.unsupported("PERFORM VARYING ... AFTER", self.peek().src)
-            return ast.Varying(var=var, from_=from_, by=by, until=until, test_after=test_after)
+            after: list[ast.VaryingAfter] = []
+            while self.accept("AFTER"):
+                a_var = self.name()
+                self.expect("FROM")
+                a_from = self.expr()
+                self.expect("BY")
+                a_by = self.expr()
+                self.expect("UNTIL")
+                a_until = self.condition()
+                after.append(ast.VaryingAfter(var=a_var, from_=a_from, by=a_by, until=a_until))
+            return ast.Varying(
+                var=var, from_=from_, by=by, until=until, test_after=test_after, after=tuple(after)
+            )
         if self.at_operand() and self.is_word("TIMES", ahead=1):
             count = self.operand()
             self.advance()  # TIMES
