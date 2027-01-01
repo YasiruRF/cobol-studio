@@ -1,14 +1,17 @@
 // W-04 graph and data-flow facts derived from the IR (deterministic; no AI involved).
-import type { Program, Trace } from "@/types/contracts";
+import type { BasicBlock, Program, Trace } from "@/types/contracts";
 
 export interface CfgBlock {
   id: string;
   para: string;
   ops: string[];
+  /** Human-readable instruction summaries for display inside graph nodes. */
+  lines: string[];
   /** Column (paragraph) and row (block within it) for layout. */
   col: number;
   row: number;
   line: number | null;
+  isStop?: boolean;
 }
 
 export interface CfgEdge {
@@ -18,8 +21,71 @@ export interface CfgEdge {
   kind: "jump" | "true" | "false" | "fallthrough" | "perform";
 }
 
+function fmtExpr(node: unknown, fieldName: Map<string, string>, depth = 0): string {
+  if (!node || typeof node !== "object" || depth > 3) return "…";
+  const o = node as Record<string, unknown>;
+  if (o.kind === "ref" && typeof o.field === "string") return fieldName.get(o.field) ?? o.field;
+  if (o.kind === "lit" && o.value && typeof o.value === "object") {
+    const v = o.value as Record<string, unknown>;
+    if (v.kind === "num" && typeof v.value === "string") return v.value;
+    if (v.kind === "str" && typeof v.value === "string") return `"${v.value}"`;
+    if (v.kind === "fig" && typeof v.value === "string") return v.value;
+  }
+  if (o.kind === "neg") return `-${fmtExpr(o.expr, fieldName, depth + 1)}`;
+  if (o.kind === "bin" && typeof o.op === "string") {
+    return `${fmtExpr(o.left, fieldName, depth + 1)} ${o.op} ${fmtExpr(o.right, fieldName, depth + 1)}`;
+  }
+  return "…";
+}
+
+function fmtCond(node: unknown, fieldName: Map<string, string>, condName: Map<string, string>): string {
+  if (!node || typeof node !== "object") return "cond";
+  const o = node as Record<string, unknown>;
+  if (o.kind === "cond88" && typeof o.condition === "string") return condName.get(o.condition) ?? o.condition;
+  if (o.kind === "cmp" && typeof o.op === "string") {
+    return `${fmtExpr(o.left, fieldName)} ${o.op} ${fmtExpr(o.right, fieldName)}`;
+  }
+  if (o.kind === "not") return `NOT ${fmtCond(o.cond, fieldName, condName)}`;
+  if (o.kind === "size_error") return "SIZE ERROR";
+  if (o.kind === "logic" && typeof o.op === "string") return o.op;
+  return "condition";
+}
+
+function summarizeBlock(b: BasicBlock, fieldName: Map<string, string>, condName: Map<string, string>): string[] {
+  const out: string[] = [];
+  for (const ins of b.instrs ?? []) {
+    if (ins.op === "MOVE") {
+      const target = ins.targets.map((t) => fieldName.get(t.field) ?? t.field).join(", ");
+      out.push(`MOVE → ${target}`);
+    } else if (ins.op === "COMPUTE") {
+      const target = ins.targets.map((t) => fieldName.get(t.ref.field) ?? t.ref.field).join(", ");
+      const verb = ins.verb && ins.verb !== "COMPUTE" ? `${ins.verb} ` : "";
+      out.push(`${verb}${target}`);
+    } else if (ins.op === "PERFORM_CALL") {
+      out.push(`PERFORM ${ins.para}`);
+    } else if (ins.op === "DISPLAY") {
+      out.push("DISPLAY");
+    } else if (ins.op === "ACCEPT") {
+      out.push(`ACCEPT ${fieldName.get(ins.target.field) ?? ins.target.field}`);
+    } else if (ins.op === "SET_TRUE") {
+      out.push(`SET ${condName.get(ins.condition) ?? ins.condition}`);
+    } else if (ins.op === "INITIALIZE") {
+      out.push("INITIALIZE");
+    }
+  }
+  if (b.terminator.op === "BRANCH") {
+    out.push(`IF ${fmtCond(b.terminator.cond, fieldName, condName)}`);
+  } else if (b.terminator.op === "STOP") {
+    out.push("STOP RUN");
+  }
+  if (out.length === 0) out.push(String(b.terminator.op));
+  return out;
+}
+
 export function buildCfg(program: Program): { blocks: CfgBlock[]; edges: CfgEdge[] } {
   const entry = new Map(program.paragraphs.map((p) => [p.name, p.entry_block]));
+  const fieldName = new Map(program.fields.map((f) => [f.id, f.name]));
+  const condName = new Map((program.conditions ?? []).map((c) => [c.id, c.name]));
   const blocks: CfgBlock[] = [];
   const edges: CfgEdge[] = [];
   const edge = (source: string, target: string | undefined, kind: CfgEdge["kind"]) => {
@@ -30,7 +96,16 @@ export function buildCfg(program: Program): { blocks: CfgBlock[]; edges: CfgEdge
       const t = b.terminator;
       const instrs = b.instrs ?? [];
       const line = instrs[0]?.src.line ?? ("src" in t ? (t.src?.line ?? null) : null) ?? (row === 0 ? p.src.line : null);
-      blocks.push({ id: b.id, para: p.name, ops: [...instrs.map((i) => String(i.op)), String(t.op)], col, row, line });
+      blocks.push({
+        id: b.id,
+        para: p.name,
+        ops: [...instrs.map((i) => String(i.op)), String(t.op)],
+        lines: summarizeBlock(b, fieldName, condName),
+        col,
+        row,
+        line,
+        isStop: t.op === "STOP",
+      });
       for (const i of instrs) if (i.op === "PERFORM_CALL") edge(b.id, entry.get(i.para), "perform");
       if (t.op === "JUMP") edge(b.id, t.target, "jump");
       if (t.op === "BRANCH") {
@@ -92,7 +167,15 @@ export function paragraphCfg(cfg: { blocks: CfgBlock[]; edges: CfgEdge[] }) {
   for (const b of cfg.blocks) {
     if (b.row !== 0) continue; // a paragraph's entry block is listed first
     const count = cfg.blocks.filter((x) => x.para === b.para).length;
-    blocks.push({ id: b.para, para: b.para, ops: [`${count} ${count === 1 ? "block" : "blocks"}`], col: b.col, row: 0, line: b.line });
+    blocks.push({
+      id: b.para,
+      para: b.para,
+      ops: [`${count} ${count === 1 ? "block" : "blocks"}`],
+      lines: [`${count} ${count === 1 ? "block" : "blocks"}`],
+      col: b.col,
+      row: 0,
+      line: b.line,
+    });
   }
   const edges = new Map<string, CfgEdge>();
   for (const e of cfg.edges) {
@@ -101,4 +184,8 @@ export function paragraphCfg(cfg: { blocks: CfgBlock[]; edges: CfgEdge[] }) {
     if (source !== target) edges.set(`${source}->${target}:${e.kind}`, { ...e, id: `${source}->${target}:${e.kind}`, source, target });
   }
   return { blocks, edges: [...edges.values()], paraOf };
+}
+
+export function fieldLine(program: Program, fieldId: string): number | null {
+  return program.fields.find((f) => f.id === fieldId)?.src?.line ?? null;
 }

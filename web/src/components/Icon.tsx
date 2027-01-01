@@ -16,6 +16,7 @@ const PATHS = {
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",
   refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
+  pause: "M8 5h3v14H8zM13 5h3v14h-3z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

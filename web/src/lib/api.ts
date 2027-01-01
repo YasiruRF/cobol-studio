@@ -11,11 +11,24 @@ import type {
   Health,
   LayoutRequest,
   LayoutResponse,
+  Mapping,
   RuleCatalogue,
   RulesRequest,
   RunRequest,
   RunResponse,
+  SourceBundle,
 } from "@/types/contracts";
+
+export interface CaseTraceRequest {
+  source: SourceBundle;
+  mapping: Mapping;
+  inputs: Record<string, string | null>;
+  step_limit?: number;
+}
+
+export interface CustomEdgecaseRequest extends EdgecaseRunRequest {
+  inputs: Record<string, string | null>;
+}
 
 export class ApiCallError extends Error {
   constructor(
@@ -44,6 +57,8 @@ export const api = {
   run: (req: RunRequest) => call<RunResponse>("/run", req),
   layout: (req: LayoutRequest) => call<LayoutResponse>("/layout", req),
   edgecaseRun: (req: EdgecaseRunRequest) => call<EdgecaseRun>("/edgecase/run", req),
+  edgecaseCaseTrace: (req: CaseTraceRequest) => call<RunResponse>("/edgecase/case-trace", req),
+  edgecaseCustom: (req: CustomEdgecaseRequest) => call<EdgecaseRun>("/edgecase/custom", req),
   explain: (req: ExplainRequest) => call<Explanation>("/ai/explain", req),
   rules: (req: RulesRequest) => call<RuleCatalogue>("/ai/rules", req),
 };

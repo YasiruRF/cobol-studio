@@ -1,7 +1,7 @@
 "use client";
 // Trace stepper (W-03): run, rewind, step, step over and a scrubber over Trace.events; the PERFORM call
 // stack; every field's value and bytes at the current step; and the byte inspector for one field.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ByteInspector } from "@/components/ByteInspector";
 import { Icon, type IconName } from "@/components/Icon";
 import { ariaKeys, SHORTCUTS } from "@/components/KeyboardShortcuts";
@@ -19,12 +19,34 @@ interface Control {
   disabled: boolean;
 }
 
+const SPEEDS = [
+  { label: "1×", ms: 650 },
+  { label: "2×", ms: 300 },
+  { label: "4×", ms: 120 },
+] as const;
+
 export function SimulatorPanel() {
-  const { trace, step, setStep, stepBy, origin, compileResult, runAction, busy, setFocus } = useStudio();
+  const { trace, step, setStep, stepBy, origin, compileResult, runAction, busy, setFocus, customStdin, setCustomStdin } = useStudio();
   const [pinned, setPinned] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speedIdx, setSpeedIdx] = useState(0);
   const events = trace.events ?? [];
   const event = events[step];
   const last = Math.max(events.length - 1, 0);
+
+  // Auto-step replay timer; stops automatically at the end of the trace.
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      if (step >= last) {
+        setPlaying(false);
+      } else {
+        stepBy(1);
+      }
+    }, SPEEDS[speedIdx].ms);
+    return () => window.clearTimeout(timer);
+  }, [playing, step, last, speedIdx, stepBy]);
+
   // The example trace belongs to the example program; a live trace to whatever was compiled last.
   const fields = (origin.run === "live" ? compileResult.program?.fields : fixtures.program.fields) ?? [];
   const storage = storageAt(trace, fields, step);
@@ -37,11 +59,20 @@ export function SimulatorPanel() {
   const selectedChange = changes.find((c) => c.field === selectedId);
 
   const controls: Control[] = [
-    { label: "Run", icon: "play", keys: SHORTCUTS.run, onClick: () => void runAction("run"), disabled: busy !== null },
-    { label: "Rewind", icon: "rewind", onClick: () => setStep(0), disabled: step === 0 },
-    { label: "Back", icon: "stepBack", keys: SHORTCUTS.stepBack, onClick: () => stepBy(-1), disabled: step === 0 },
-    { label: "Step", icon: "stepForward", keys: SHORTCUTS.stepForward, onClick: () => stepBy(1), disabled: step >= last },
-    { label: "Step over", icon: "stepOver", onClick: () => setStep(stepOverTarget(events, step)), disabled: step >= last },
+    { label: "Run", icon: "play", keys: SHORTCUTS.run, onClick: () => (setPlaying(false), void runAction("run")), disabled: busy !== null },
+    { label: "Rewind", icon: "rewind", onClick: () => (setPlaying(false), setStep(0)), disabled: step === 0 },
+    { label: "Back", icon: "stepBack", keys: SHORTCUTS.stepBack, onClick: () => (setPlaying(false), stepBy(-1)), disabled: step === 0 },
+    {
+      label: playing ? "Pause" : "Auto",
+      icon: playing ? "pause" : "play",
+      onClick: () => {
+        if (!playing && step >= last && last > 0) setStep(0);
+        setPlaying((p) => !p);
+      },
+      disabled: events.length < 2,
+    },
+    { label: "Step", icon: "stepForward", keys: SHORTCUTS.stepForward, onClick: () => (setPlaying(false), stepBy(1)), disabled: step >= last },
+    { label: "Step over", icon: "stepOver", onClick: () => (setPlaying(false), setStep(stepOverTarget(events, step))), disabled: step >= last },
   ];
 
   return (
@@ -61,7 +92,26 @@ export function SimulatorPanel() {
             {c.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+          title="Cycle auto-step speed"
+          className={`${btn.small} font-mono tabular-nums`}
+        >
+          {SPEEDS[speedIdx].label}
+        </button>
       </div>
+
+      <label className="mt-2 block text-2xs text-fg-muted">
+        Input record (stdin, one line per ACCEPT)
+        <input
+          type="text"
+          value={customStdin}
+          onChange={(e) => setCustomStdin(e.target.value)}
+          placeholder="No stdin (leave blank if program has no ACCEPT)"
+          className="mt-0.5 w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-xs text-fg outline-none focus:border-accent"
+        />
+      </label>
 
       <div className="mt-2 flex items-center gap-2 text-xs">
         <input

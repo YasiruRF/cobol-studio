@@ -13,6 +13,10 @@ export interface Sample {
   source: SourceBundle;
   edgecase: EdgecaseRunRequest | null;
   stdin: string[];
+  portName?: string;
+  portCode?: string;
+  fixedPortName?: string;
+  fixedPortCode?: string;
 }
 
 const SAMPLES = "samples";
@@ -72,7 +76,21 @@ export function loadSamples(): Sample[] {
       if (programs.length === 0) return null;
       const main = programs.find((f) => f.toLowerCase().startsWith(d.name.toLowerCase())) ?? programs[0];
       const files = Object.fromEntries(names.map((f) => [f, fs.readFileSync(path.join(dir, f), "utf-8")]));
-      return { id: main, source: { main, files }, edgecase: edgecaseRequest(dir, d.name, main), stdin: readStdin(dir) };
+      const portFile = `${d.name}.py`;
+      const fixedPortFile = `${d.name}_fixed.py`;
+      const portPath = path.join(dir, portFile);
+      const fixedPortPath = path.join(dir, fixedPortFile);
+      const sample: Sample = {
+        id: main,
+        source: { main, files },
+        edgecase: edgecaseRequest(dir, d.name, main),
+        stdin: readStdin(dir),
+        portName: fs.existsSync(portPath) ? portFile : undefined,
+        portCode: fs.existsSync(portPath) ? fs.readFileSync(portPath, "utf-8") : undefined,
+        fixedPortName: fs.existsSync(fixedPortPath) ? fixedPortFile : undefined,
+        fixedPortCode: fs.existsSync(fixedPortPath) ? fs.readFileSync(fixedPortPath, "utf-8") : undefined,
+      };
+      return sample;
     })
     .filter((s): s is Sample => s !== null);
 }

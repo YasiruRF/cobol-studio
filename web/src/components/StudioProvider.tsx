@@ -13,6 +13,7 @@ import type {
   EdgecaseRun,
   Explanation,
   RegressionSuite,
+  RuleCatalogue,
   SrcLoc,
   Trace,
 } from "@/types/contracts";
@@ -66,6 +67,10 @@ function useStudioState(samples: Sample[]) {
   /** Regression suite saved from a live run, and how the latest re-run did against it. */
   const [suite, setSuite] = useState<RegressionSuite | null>(null);
   const [suiteCheck, setSuiteCheck] = useState<SuiteCheck | null>(null);
+  /** Reviewed business-rule catalogue (lifted so switching Visualiser tabs preserves human edits). */
+  const [ruleCatalogue, setRuleCatalogue] = useState<RuleCatalogue | null>(null);
+  /** Editable stdin lines sent on Run (defaults to the active sample's stdin.json). */
+  const [customStdin, setCustomStdin] = useState<string>(samples[0]?.stdin.join("\n") ?? "");
   /** Discrepancy opened in the drill-down (its case details and, when there is one, its COBOL trace). */
   const [selected, setSelected] = useState<string | null>(null);
   const [origin, setOrigin] = useState(EXAMPLE_ORIGIN);
@@ -115,7 +120,8 @@ function useStudioState(samples: Sample[]) {
         setCompileResult(fresh(gen, await api.compile({ source })));
         setDirty(false);
       } else if (action === "run") {
-        setTrace(fresh(gen, await api.run({ source, stdin: sample.stdin })).trace);
+        const stdinLines = customStdin === "" ? [] : customStdin.split("\n");
+        setTrace(fresh(gen, await api.run({ source, stdin: stdinLines })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
         const { matched, total } = (await fetchEdgecase(gen, sample.edgecase)).summary;
@@ -170,23 +176,51 @@ function useStudioState(samples: Sample[]) {
     }
   }
 
+  /** Run one user-entered custom case against reference and candidate. */
+  async function runCustomCase(inputs: Record<string, string | null>) {
+    if (busy || !sample?.edgecase) return;
+    const gen = generation.current;
+    setBusy("edgecase");
+    try {
+      const run = fresh(gen, await api.edgecaseCustom({ ...sample.edgecase, inputs }));
+      setEdgecaseRun(run);
+      setExplanation(null);
+      setSelected(run.results[0]?.discrepancies?.[0]?.id ?? null);
+      setOrigin((o) => ({ ...o, edgecase: "live" }));
+      const { matched, total } = run.summary;
+      notify(`Custom case: ${matched} of ${total} match.`, matched === total ? "info" : "warn");
+    } catch (err) {
+      if (!(err instanceof StaleResponse)) notify(...describeFailure("Custom test case", err));
+    } finally {
+      if (generation.current === gen) setBusy(null);
+    }
+  }
+
   /** Open a discrepancy: select it and move the Simulator to where its COBOL trace writes that field. */
-  function drillDown(d: Discrepancy) {
+  async function drillDown(d: Discrepancy) {
     setSelected(d.id);
-    const result = edgecaseRun.results.find((r) => r.case_id === d.case_id);
-    const ref = result?.reference.trace_ref;
-    // Only the example run's trace ships with the UI; the API has no route that returns a trace by id yet.
+    const leaf = mappedLeaf(sample, d.field);
     if (origin.edgecase === "live") {
-      return notify(
-        ref
-          ? `The trace of case ${d.case_id} (${ref}) isn't available from the API yet.`
-          : `Case ${d.case_id} has no trace: only COBOL reference runs record one.`,
-        "warn",
-      );
+      const testCase = edgecaseRun.cases.find((c) => c.id === d.case_id);
+      if (!source || !sample?.edgecase || !testCase) {
+        return notify(`Case ${d.case_id} has no input data to trace.`, "warn");
+      }
+      const gen = generation.current;
+      try {
+        const res = fresh(gen, await api.edgecaseCaseTrace({ source, mapping: sample.edgecase.mapping, inputs: testCase.inputs }));
+        setTrace(res.trace);
+        setOrigin((o) => ({ ...o, run: "live" }));
+        const events = res.trace.events ?? [];
+        const last = events.findLastIndex((e) => (e.changes ?? []).some((c) => leaf && (c.name === leaf || c.name.endsWith(`-${leaf}`))));
+        setRawStep(Math.max(last, 0));
+        notify(`Loaded live COBOL trace for ${d.case_id} at step ${Math.max(last, 0) + 1}.`);
+      } catch (err) {
+        if (!(err instanceof StaleResponse)) notify(...describeFailure("Case trace", err));
+      }
+      return;
     }
     setTrace(fixtures.trace);
     setOrigin((o) => ({ ...o, run: "example" }));
-    const leaf = mappedLeaf(sample, d.field);
     const events = fixtures.trace.events ?? [];
     const last = events.findLastIndex((e) => (e.changes ?? []).some((c) => leaf && (c.name === leaf || c.name.endsWith(`-${leaf}`))));
     setRawStep(Math.max(last, 0));
@@ -260,6 +294,8 @@ function useStudioState(samples: Sample[]) {
     setExplanation(fixtures.explanation);
     setSuite(null);
     setSuiteCheck(null);
+    setRuleCatalogue(null);
+    setCustomStdin(samples.find((s) => s.id === id)?.stdin.join("\n") ?? "");
     setSelected(null);
     setOrigin(EXAMPLE_ORIGIN);
     setRawStep(0);
@@ -284,6 +320,11 @@ function useStudioState(samples: Sample[]) {
     suiteCheck,
     saveRegression,
     rerunSuite,
+    runCustomCase,
+    ruleCatalogue,
+    setRuleCatalogue,
+    customStdin,
+    setCustomStdin,
     selected,
     drillDown,
     ensureCompiled: () => compileFor(generation.current),

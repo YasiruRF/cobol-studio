@@ -16,6 +16,7 @@ import uuid
 from pathlib import PurePosixPath
 
 from fastapi import APIRouter
+from pydantic import Field
 
 from cobolstudio.ai.cache import ResponseCache
 from cobolstudio.ai.code_analyst import CacheMissError
@@ -33,11 +34,12 @@ from cobolstudio.contracts.api import (
     RunResponse,
     SourceBundle,
 )
-from cobolstudio.contracts.common import Diagnostic
-from cobolstudio.contracts.edgecase import EdgecaseRun, TestCase
+from cobolstudio.contracts.common import Diagnostic, Strict
+from cobolstudio.contracts.edgecase import EdgecaseRun, Mapping, TestCase
 from cobolstudio.contracts.ir import CompileResult
 from cobolstudio.core.compiler import compile_bundle, record_layouts
 from cobolstudio.core.interpreter import run as interpret
+from cobolstudio.edgecase.adapters import _pack
 from cobolstudio.edgecase.generator import generate
 from cobolstudio.edgecase.runner import RunBudgetExceeded
 from cobolstudio.edgecase.runner import run as run_edgecase
@@ -187,3 +189,60 @@ def _ai_cases(req: EdgecaseRunRequest, config: Config, client: Client) -> list[T
     ) as exc:
         log.warning("AI cases skipped, running boundary cases only: %s", type(exc).__name__)
         return []
+
+
+class CaseTraceRequest(Strict):
+    source: SourceBundle
+    mapping: Mapping
+    inputs: dict[str, str | None]
+    step_limit: int = Field(default=100_000, ge=1, le=MAX_RUN_STEPS)
+
+
+class CustomEdgecaseRequest(EdgecaseRunRequest):
+    inputs: dict[str, str | None]
+
+
+@router.post("/edgecase/case-trace", response_model=RunResponse)
+def edgecase_case_trace(req: CaseTraceRequest, space: Space) -> RunResponse:
+    """Pack one EDGECASE input into the COBOL fixed-width record and run the interpreter for its trace."""
+    result = _compile_and_register(req.source, space)
+    if not result.ok or result.program is None:
+        errors = sum(d.severity == "error" for d in result.diagnostics)
+        message = f"{req.source.main} has {errors} compile error(s); fix them before running"
+        raise ApiException(422, "COMPILE_FAILED", message, result.diagnostics)
+    try:
+        record = _pack(req.mapping.input_layout, req.mapping, req.inputs).decode("ascii", errors="replace")
+    except Exception as exc:
+        raise ApiException(422, "INVALID_CASE_INPUT", f"could not pack input record: {exc}") from exc
+    trace = interpret(result.program, stdin=[record], step_limit=req.step_limit)
+    trace_id = f"t-{uuid.uuid4().hex[:12]}"
+    space.add_trace(trace_id, trace)
+    return RunResponse(trace_id=trace_id, trace=trace, diagnostics=result.diagnostics)
+
+
+@router.post("/edgecase/custom", response_model=EdgecaseRun)
+def edgecase_custom(req: CustomEdgecaseRequest, space: Space) -> EdgecaseRun:
+    """Run reference vs candidate on one user-supplied manual input case."""
+    reference, candidate = runnable(req.reference), runnable(req.candidate)
+    case = TestCase(
+        id="manual-1",
+        origin="manual",
+        rule="manual",
+        description="User-entered custom test case",
+        inputs=req.inputs,
+    )
+    try:
+        result = run_edgecase(
+            reference,
+            candidate,
+            req.mapping,
+            seed=req.seed,
+            cases=[case],
+            deadline=time.monotonic() + RUN_BUDGET_S,
+        )
+    except RunBudgetExceeded as exc:
+        message = f"run exceeded {RUN_BUDGET_S}s ({exc})"
+        raise ApiException(504, "EDGECASE_TIMEOUT", message) from exc
+    result = result.model_copy(update={"reference": req.reference, "candidate": req.candidate})
+    space.add_run(result, req.mapping)
+    return result

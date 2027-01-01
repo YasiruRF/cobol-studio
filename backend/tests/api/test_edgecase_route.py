@@ -164,3 +164,44 @@ def test_symlink_under_samples_pointing_outside_is_refused(tmp_path, monkeypatch
     (tmp_path / "samples" / "run.py").symlink_to(tmp_path / "secret.py")
     monkeypatch.setattr(guard, "REPO", tmp_path)
     assert not guard._in_samples("samples/run.py")
+
+
+def test_custom_case_runs_single_manual_input(setup):
+    client, _, space = setup
+    inputs = {"balance": "27375.00", "rate": "7.25", "days_overdue": "0"}
+    res = client.post(
+        "/api/edgecase/custom",
+        json={**body(command(FIXED), command(BUGGY)), "inputs": inputs},
+    )
+    assert res.status_code == 200, res.text
+    run = EdgecaseRun.model_validate(res.json())
+    assert run.summary.total == 1
+    assert run.cases[0].origin == "manual"
+    assert run.cases[0].id == "manual-1"
+    space.register_program(None, {"LOANCALC.cbl": ""}, program_id="LOANCALC")
+    assert space.context("LOANCALC", run_id=run.run_id).run == run
+
+
+def test_case_trace_packs_input_and_runs_interpreter(setup):
+    client, _, _ = setup
+    savings_dir = ROOT / "samples" / "savings"
+    savings_src = (savings_dir / "SAVINGS.cbl").read_text()
+    savings_mapping = json.loads((savings_dir / "mapping.json").read_text())
+    res = client.post(
+        "/api/edgecase/case-trace",
+        json={
+            "source": {"main": "SAVINGS.cbl", "files": {"SAVINGS.cbl": savings_src}},
+            "mapping": savings_mapping,
+            "inputs": {
+                "balance": "27375.00",
+                "annual_rate": "7.25",
+                "days_in_month": "30",
+                "customer_type": "1",
+            },
+        },
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["trace_id"].startswith("t-")
+    assert data["trace"]["outcome"]["status"] == "completed"
+    assert len(data["trace"]["events"]) > 0
