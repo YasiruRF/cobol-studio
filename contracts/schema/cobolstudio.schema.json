@@ -152,7 +152,8 @@
                 "MOVE": "#/$defs/Move",
                 "PERFORM_CALL": "#/$defs/PerformCall",
                 "SET_TRUE": "#/$defs/SetTrue",
-                "STRING": "#/$defs/StringOp"
+                "STRING": "#/$defs/StringOp",
+                "UNSTRING": "#/$defs/UnstringOp"
               },
               "propertyName": "op"
             },
@@ -183,6 +184,9 @@
               },
               {
                 "$ref": "#/$defs/InspectOp"
+              },
+              {
+                "$ref": "#/$defs/UnstringOp"
               }
             ]
           },
@@ -1312,7 +1316,7 @@
           "type": "string"
         },
         "run_version": {
-          "default": "0.5.0",
+          "default": "0.6.0",
           "type": "string"
         },
         "summary": {
@@ -2204,7 +2208,7 @@
           "$ref": "#/$defs/RecordLayout"
         },
         "mapping_version": {
-          "default": "0.5.0",
+          "default": "0.6.0",
           "type": "string"
         },
         "output_layout": {
@@ -2535,7 +2539,7 @@
           "type": "array"
         },
         "ir_version": {
-          "default": "0.5.0",
+          "default": "0.6.0",
           "type": "string"
         },
         "paragraphs": {
@@ -2581,7 +2585,7 @@
           "type": "array"
         },
         "layout_version": {
-          "default": "0.5.0",
+          "default": "0.6.0",
           "type": "string"
         },
         "length": {
@@ -2768,7 +2772,7 @@
           "type": "string"
         },
         "suite_version": {
-          "default": "0.5.0",
+          "default": "0.6.0",
           "type": "string"
         }
       },
@@ -3366,7 +3370,7 @@
           "type": "string"
         },
         "trace_version": {
-          "default": "0.5.0",
+          "default": "0.6.0",
           "type": "string"
         }
       },
@@ -3476,8 +3480,107 @@
       ],
       "title": "TraceEvent",
       "type": "object"
+    },
+    "UnstringDelimiter": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "default": false,
+          "type": "boolean"
+        },
+        "value": {
+          "discriminator": {
+            "mapping": {
+              "bin": "#/$defs/BinOp",
+              "lit": "#/$defs/LitExpr",
+              "neg": "#/$defs/Neg",
+              "ref": "#/$defs/Ref"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "$ref": "#/$defs/LitExpr"
+            },
+            {
+              "$ref": "#/$defs/BinOp"
+            },
+            {
+              "$ref": "#/$defs/Neg"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "UnstringDelimiter",
+      "type": "object"
+    },
+    "UnstringOp": {
+      "additionalProperties": false,
+      "properties": {
+        "delimiters": {
+          "items": {
+            "$ref": "#/$defs/UnstringDelimiter"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "op": {
+          "const": "UNSTRING",
+          "default": "UNSTRING",
+          "type": "string"
+        },
+        "pointer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "$ref": "#/$defs/Ref"
+        },
+        "src": {
+          "$ref": "#/$defs/SrcLoc"
+        },
+        "tallying": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "delimiters",
+        "targets",
+        "src"
+      ],
+      "title": "UnstringOp",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "COBOL Studio contracts v0.5.0"
+  "title": "COBOL Studio contracts v0.6.0"
 }
