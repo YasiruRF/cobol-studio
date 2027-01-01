@@ -302,6 +302,22 @@ class InspectStmt:
     replace_to: Expr | None = None
 
 
+@dataclass(frozen=True)
+class UnstringDelimiter:
+    value: Expr
+    all: bool = False
+
+
+@dataclass(frozen=True)
+class UnstringStmt:
+    source: Name
+    delimiters: tuple[UnstringDelimiter, ...]
+    targets: tuple[Name, ...]
+    src: SrcLoc
+    pointer: Name | None = None
+    tallying: Name | None = None
+
+
 Stmt = Union[
     Move,
     Compute,
@@ -318,6 +334,7 @@ Stmt = Union[
     Exit,
     StringStmt,
     InspectStmt,
+    UnstringStmt,
 ]
 
 # ---------------------------------------------------------------- program

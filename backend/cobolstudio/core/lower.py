@@ -64,6 +64,8 @@ from cobolstudio.contracts.ir import (
     StringOp,
     StringSource,
     Terminator,
+    UnstringDelimiter,
+    UnstringOp,
 )
 from cobolstudio.core import ast
 from cobolstudio.core.semantic import SemanticResult
@@ -256,6 +258,19 @@ class _Lowerer:
                     replace_mode=stmt.replace_mode,
                     replace_from=self.expr(stmt.replace_from) if stmt.replace_from is not None else None,
                     replace_to=self.expr(stmt.replace_to) if stmt.replace_to is not None else None,
+                    src=stmt.src,
+                )
+            )
+        elif isinstance(stmt, ast.UnstringStmt):
+            self.emit(
+                UnstringOp(
+                    source=self.ref(stmt.source),
+                    delimiters=[
+                        UnstringDelimiter(value=self.expr(d.value), all=d.all) for d in stmt.delimiters
+                    ],
+                    targets=[self.ref(t) for t in stmt.targets],
+                    pointer=self.ref(stmt.pointer) if stmt.pointer is not None else None,
+                    tallying=self.ref(stmt.tallying) if stmt.tallying is not None else None,
                     src=stmt.src,
                 )
             )

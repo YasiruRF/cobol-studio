@@ -73,6 +73,7 @@ _SUPPORTED_VERBS: Final = frozenset(
         "EXIT",
         "STRING",
         "INSPECT",
+        "UNSTRING",
     ]
 )
 
@@ -96,7 +97,6 @@ _UNSUPPORTED_VERBS: Final = frozenset(
         "SEARCH",
         "SORT",
         "START",
-        "UNSTRING",
         "WRITE",
     ]
 )
@@ -513,6 +513,8 @@ class _Parser:
             return ast.Continue(src=src)
         if verb == "STRING":
             return self.string_stmt(src)
+        if verb == "UNSTRING":
+            return self.unstring_stmt(src)
         if verb == "INSPECT":
             return self.inspect_stmt(src)
         # EXIT
@@ -552,6 +554,45 @@ class _Parser:
             pointer = self.name()
         self.accept("END-STRING")
         return ast.StringStmt(sources=tuple(sources), into=into, src=src, pointer=pointer)
+
+    def unstring_stmt(self, src: SrcLoc) -> ast.UnstringStmt:
+        source = self.name()
+        delimiters: list[ast.UnstringDelimiter] = []
+        if self.accept("DELIMITED"):
+            self.accept("BY")
+            while True:
+                is_all = self.accept("ALL") is not None
+                delim = self.operand()
+                delimiters.append(ast.UnstringDelimiter(value=delim, all=is_all))
+                if not self.accept("OR"):
+                    break
+        if not delimiters:
+            self.unsupported("UNSTRING without DELIMITED BY", src)
+        self.expect("INTO")
+        targets: list[ast.Name] = []
+        while self.peek().kind is K.IDENT and not self.is_word("WITH", "POINTER", "TALLYING", "END-UNSTRING"):
+            targets.append(self.name())
+        if not targets:
+            self.fail("expected at least one target after INTO")
+        pointer: ast.Name | None = None
+        tallying: ast.Name | None = None
+        if self.accept("WITH"):
+            self.expect("POINTER")
+            pointer = self.name()
+        elif self.accept("POINTER"):
+            pointer = self.name()
+        if self.accept("TALLYING"):
+            self.accept("IN")
+            tallying = self.name()
+        self.accept("END-UNSTRING")
+        return ast.UnstringStmt(
+            source=source,
+            delimiters=tuple(delimiters),
+            targets=tuple(targets),
+            src=src,
+            pointer=pointer,
+            tallying=tallying,
+        )
 
     def inspect_stmt(self, src: SrcLoc) -> ast.InspectStmt:
         target = self.name()
