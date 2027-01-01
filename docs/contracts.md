@@ -1,7 +1,7 @@
-# Day-1 Contracts (`0.6.0`)
+# Day-1 Contracts (`0.7.0`)
 
-**Source of truth:** `backend/cobolstudio/contracts/*.py` (`CONTRACTS_VERSION = "0.6.0"`).  
-**Changelog:** `0.6.0` (additive): `ir.UnstringOp` (`UNSTRING ... DELIMITED BY ... INTO ...`). `0.5.0` (additive): `ir.StringOp` (`STRING ... DELIMITED BY ... INTO ...`) and `ir.InspectOp` (`INSPECT ... TALLYING / REPLACING`). `0.4.0` (additive): `common.PicCategory` adds `"NUMERIC-EDITED"` for formatted display pictures (`Z`, `.`, `,`, `-`, `+`, `$`, `0`). `0.3.0` (additive): `ir.StrLit.all: bool = False` for `ALL "literal"` (repeat to fill the receiver, #45). `0.2.0` (additive): `ai.BusinessRule.verified: bool = False`, set by the citation verifier so the UI can flag rules whose citations do not resolve.  
+**Source of truth:** `backend/cobolstudio/contracts/*.py` (`CONTRACTS_VERSION = "0.7.0"`).  
+**Changelog:** `0.7.0` (additive): `api.CaseTraceRequest` (`POST /api/edgecase/case-trace`) and `api.CustomEdgecaseRequest` (`POST /api/edgecase/custom`). `0.6.0` (additive): `ir.UnstringOp` (`UNSTRING ... DELIMITED BY ... INTO ...`). `0.5.0` (additive): `ir.StringOp` (`STRING ... DELIMITED BY ... INTO ...`) and `ir.InspectOp` (`INSPECT ... TALLYING / REPLACING`). `0.4.0` (additive): `common.PicCategory` adds `"NUMERIC-EDITED"` for formatted display pictures (`Z`, `.`, `,`, `-`, `+`, `$`, `0`). `0.3.0` (additive): `ir.StrLit.all: bool = False` for `ALL "literal"` (repeat to fill the receiver, #45). `0.2.0` (additive): `ai.BusinessRule.verified: bool = False`, set by the citation verifier so the UI can flag rules whose citations do not resolve.  
 **Generated artifacts** (do not hand-edit; regenerate with `make contracts`):
 - JSON Schema: `contracts/schema/cobolstudio.schema.json`
 - Example fixtures: `contracts/examples/*.json`
@@ -42,6 +42,8 @@ Every model inherits from `Strict` (`extra="forbid"`), so unknown fields fail lo
 | `POST /api/run` | `RunRequest` | `RunResponse` |
 | `POST /api/layout` | `LayoutRequest` | `LayoutResponse` |
 | `POST /api/edgecase/run` | `EdgecaseRunRequest` | `edgecase.EdgecaseRun` |
+| `POST /api/edgecase/case-trace` | `CaseTraceRequest` | `RunResponse` |
+| `POST /api/edgecase/custom` | `CustomEdgecaseRequest` | `edgecase.EdgecaseRun` |
 | `POST /api/ai/explain` | `ai.ExplainRequest` | `ai.Explanation` |
 | `POST /api/ai/rules` | `RulesRequest` | `ai.RuleCatalogue` |
 

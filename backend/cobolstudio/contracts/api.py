@@ -3,7 +3,9 @@
 POST /api/compile          CompileRequest   -> ir.CompileResult
 POST /api/run              RunRequest       -> RunResponse
 POST /api/layout           LayoutRequest    -> LayoutResponse
-POST /api/edgecase/run     EdgecaseRunRequest -> edgecase.EdgecaseRun
+POST /api/edgecase/run        EdgecaseRunRequest     -> edgecase.EdgecaseRun
+POST /api/edgecase/case-trace CaseTraceRequest       -> RunResponse
+POST /api/edgecase/custom     CustomEdgecaseRequest  -> edgecase.EdgecaseRun
 POST /api/ai/explain       ai.ExplainRequest -> ai.Explanation
 POST /api/ai/rules         RulesRequest     -> ai.RuleCatalogue
 GET  /api/health           -> Health
@@ -61,6 +63,17 @@ class EdgecaseRunRequest(Strict):
     include_ai_cases: bool = False
     max_cases: int = Field(default=500, ge=1, le=10_000)
     seed: int = 0
+
+
+class CaseTraceRequest(Strict):
+    source: SourceBundle
+    mapping: Mapping
+    inputs: dict[str, str | None]
+    step_limit: int = Field(default=100_000, ge=1, le=5_000_000)
+
+
+class CustomEdgecaseRequest(EdgecaseRunRequest):
+    inputs: dict[str, str | None]
 
 
 class RulesRequest(Strict):
