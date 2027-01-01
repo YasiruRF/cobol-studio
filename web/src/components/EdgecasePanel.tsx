@@ -93,11 +93,15 @@ export function EdgecasePanel() {
     suiteCheck,
     saveRegression,
     rerunSuite,
+    runCustomCase,
     selected,
     drillDown,
   } = useStudio();
   const { summary } = edgecaseRun;
   const [hidden, setHidden] = useState<ReadonlySet<DiscrepancyClass>>(new Set());
+  const [showCustom, setShowCustom] = useState(false);
+  const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
+  const inputFields = sample?.edgecase?.mapping.fields.filter((f) => f.direction === "in") ?? [];
   const allDiscrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
   const discrepancies = allDiscrepancies.filter((d) => !hidden.has(d.class));
   const failingSaved = new Set(suiteCheck?.failing);
@@ -153,6 +157,18 @@ export function EdgecasePanel() {
           <Icon name="refresh" className="size-3" />
           Re-run Suite
         </button>
+        {inputFields.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowCustom((v) => !v)}
+            disabled={busy !== null}
+            aria-expanded={showCustom}
+            className={btn.small}
+          >
+            <Icon name="flask" className="size-3" />
+            Custom Case
+          </button>
+        )}
         {suiteCheck && (
           <span
             role="status"
@@ -163,6 +179,42 @@ export function EdgecasePanel() {
           </span>
         )}
       </div>
+
+      {showCustom && inputFields.length > 0 && (
+        <form
+          className="mt-3 rounded border border-line bg-surface-raised/40 p-2 text-xs"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const payload = Object.fromEntries(inputFields.map((f) => [f.json_path, customInputs[f.json_path] ?? ""]));
+            void runCustomCase(payload);
+          }}
+        >
+          <div className="mb-1.5 text-2xs text-fg-muted">Test one manual input against COBOL and the Python rewrite</div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
+            {inputFields.map((f) => (
+              <label key={f.json_path} className="block text-2xs text-fg-muted">
+                <span className="font-mono">{f.json_path}</span>
+                <input
+                  type="text"
+                  value={customInputs[f.json_path] ?? ""}
+                  onChange={(e) => setCustomInputs((prev) => ({ ...prev, [f.json_path]: e.target.value }))}
+                  placeholder={f.json_type}
+                  className="mt-0.5 w-full rounded border border-line bg-canvas px-1.5 py-1 font-mono text-xs text-fg outline-none focus:border-accent"
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button type="submit" disabled={busy !== null} className={btn.small}>
+              <Icon name="play" className="size-3" />
+              Run custom case
+            </button>
+            <button type="button" onClick={() => setShowCustom(false)} className="px-1 text-2xs text-fg-muted hover:text-fg">
+              Close
+            </button>
+          </div>
+        </form>
+      )}
 
       {(edgecaseRun.lint ?? []).length > 0 && <LintList findings={edgecaseRun.lint ?? []} />}
 

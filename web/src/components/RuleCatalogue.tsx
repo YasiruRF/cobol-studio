@@ -94,8 +94,7 @@ function RuleRow({ rule, onChange }: { rule: BusinessRule; onChange: (r: Busines
 }
 
 export function RuleCatalogue() {
-  const { sample, ensureCompiled, notify } = useStudio();
-  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const { sample, ensureCompiled, notify, ruleCatalogue: catalogue, setRuleCatalogue: setCatalogue } = useStudio();
   const [loading, setLoading] = useState(false);
 
   async function propose() {
@@ -111,7 +110,7 @@ export function RuleCatalogue() {
   }
 
   const update = (rule: BusinessRule) =>
-    setCatalogue((c) => c && { ...c, rules: (c.rules ?? []).map((r) => (r.id === rule.id ? rule : r)) });
+    setCatalogue((c) => (c ? { ...c, rules: (c.rules ?? []).map((r) => (r.id === rule.id ? rule : r)) } : null));
 
   function exportMarkdown() {
     if (!catalogue) return;
