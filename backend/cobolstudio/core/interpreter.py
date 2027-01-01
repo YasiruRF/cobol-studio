@@ -355,12 +355,12 @@ class _Machine:
                 elif instr.replace_mode == "FIRST":
                     text = text.replace(src, dst, 1)
                 else:  # LEADING
-                    chars = list(text)
+                    parts: list[str] = []
                     idx = 0
                     while text.startswith(src, idx):
-                        chars[idx : idx + len(src)] = list(dst)
+                        parts.append(dst)
                         idx += len(src)
-                    text = "".join(chars)
+                    text = "".join(parts) + text[idx:]
             raw = text.encode("ascii", errors="replace")[:length].ljust(length, b" ")
             self.storage[offset : offset + length] = raw
 

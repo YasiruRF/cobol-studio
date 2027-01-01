@@ -17,6 +17,7 @@ Diagnostics: CS3001 invalid PICTURE, CS9001 unsupported.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Final
 
 from cobolstudio.contracts.common import Diagnostic, Pic, SrcLoc
@@ -118,16 +119,16 @@ def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
     return Pic(raw=raw, category="NUMERIC", digits=digits, scale=scale, signed=pic.startswith("S"))
 
 
-def _parse_numeric_edited(raw: str, pic: str, invalid: object) -> Pic | Diagnostic:
+def _parse_numeric_edited(raw: str, pic: str, invalid: Callable[[str], Diagnostic]) -> Pic | Diagnostic:
     if pic.count(".") > 1:
-        return invalid("decimal point '.' may only occur once in a PICTURE string")  # type: ignore[operator]
+        return invalid("decimal point '.' may only occur once in a PICTURE string")
     if pic.count("V") > 1:
-        return invalid("V may only occur once in a PICTURE string")  # type: ignore[operator]
+        return invalid("V may only occur once in a PICTURE string")
     if "." in pic and "V" in pic:
-        return invalid("'.' and 'V' cannot both appear in a PICTURE string")  # type: ignore[operator]
+        return invalid("'.' and 'V' cannot both appear in a PICTURE string")
     display = pic.replace("V", "")
     if not display:
-        return invalid("PICTURE string must contain at least one display position")  # type: ignore[operator]
+        return invalid("PICTURE string must contain at least one display position")
     if "." in pic:
         scale = sum(1 for ch in pic[pic.index(".") + 1 :] if ch in "9Z")
     elif "V" in pic:

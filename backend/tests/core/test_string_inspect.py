@@ -112,3 +112,21 @@ PROCEDURE DIVISION.
     )
     assert not bad.ok
     assert any(d.code == "CS3015" for d in bad.diagnostics)
+
+
+def test_inspect_replacing_leading_different_lengths_no_drift() -> None:
+    stdout = _run(
+        """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. INSPDRIFT.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 TXT PIC X(6) VALUE "AABB".
+PROCEDURE DIVISION.
+    INSPECT TXT REPLACING LEADING "A" BY "XY".
+    DISPLAY "[" TXT "]".
+    STOP RUN.
+"""
+    )
+    assert stdout.strip() == "[XYXYBB]"
