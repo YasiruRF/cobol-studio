@@ -7,29 +7,17 @@ size_error=True; the caller decides whether to keep those bytes.
 
 from __future__ import annotations
 
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, localcontext
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 from cobolstudio.contracts.layout import LayoutField
+from cobolstudio.core.pic import expand_pic
 
 from .codec import encode, exact_context
 
 
-def _expand_pic(raw: str) -> str:
-    import re
-
-    text = raw.upper()
-    parts: list[str] = []
-    pos = 0
-    for match in re.finditer(r"(.)\((\d+)\)", text):
-        parts.append(text[pos : match.start()] + match.group(1) * int(match.group(2)))
-        pos = match.end()
-    parts.append(text[pos:])
-    return "".join(parts)
-
-
 def format_numeric_edited(pattern: str, value: Decimal, rounded: bool) -> str:
     """Format a Decimal into a COBOL numeric-edited DISPLAY string (Z . , - + $ 0)."""
-    pic = _expand_pic(pattern).replace("V", "")
+    pic = expand_pic(pattern).replace("V", "")
     negative = value < 0
     if "." in pic:
         int_pat, frac_pat = pic.split(".", 1)
@@ -95,7 +83,7 @@ def format_numeric_edited(pattern: str, value: Decimal, rounded: bool) -> str:
         else:
             out.append(ch)
 
-    if floating_sym is not None:
+    if floating_sym is not None and (significant or value != 0):
         first_non_space = next((idx for idx, c in enumerate(out) if c != " "), len(out))
         place_at = max(0, first_non_space - 1)
         out[place_at] = _float_char(floating_sym, negative)
@@ -132,9 +120,15 @@ def _float_char(sym: str, negative: bool) -> str:
 def store(target: LayoutField, value: Decimal | str, rounded: bool) -> tuple[bytes, bool]:
     pic = target.pic
     if pic is not None and pic.category == "NUMERIC-EDITED":
-        if isinstance(value, str) and value.strip() == "":
-            return b" " * target.length, False
-        number = value if isinstance(value, Decimal) else Decimal(str(value))
+        if isinstance(value, str):
+            if value.strip() == "":
+                return b" " * target.length, False
+            try:
+                number = Decimal(value)
+            except InvalidOperation:
+                return b" " * target.length, False
+        else:
+            number = value
         formatted = format_numeric_edited(pic.raw, number, rounded)
         return formatted.encode("ascii", errors="replace")[: target.length], False
     if pic is None or pic.category != "NUMERIC":

@@ -51,6 +51,9 @@ def test_parse_numeric_edited_metadata(raw: str, digits: int, scale: int, signed
         ("Z,ZZ9.99-", Decimal("0.50"), "    0.50 "),
         ("$$$,$$9.99", Decimal("12.34"), "    $12.34"),
         ("$$$,$$9.99", Decimal("1234.56"), " $1,234.56"),
+        ("$$$", Decimal("0"), "   "),
+        ("+++", Decimal("0"), "   "),
+        ("---", Decimal("0"), "   "),
         ("+9(4).99", Decimal("7.5"), "+0007.50"),
         ("+9(4).99", Decimal("-7.5"), "-0007.50"),
         ("999.99", Decimal("5.2"), "005.20"),
@@ -63,6 +66,18 @@ def test_format_numeric_edited_cases(pattern: str, value: Decimal, expected: str
 def test_numeric_edited_rejects_dot_and_v_together() -> None:
     diag = parse_pic("ZZ9.V99")
     assert isinstance(diag, Diagnostic) and diag.code == "CS3001"
+
+
+def test_numeric_edited_store_handles_non_numeric_string() -> None:
+    from cobolstudio.contracts.layout import LayoutField
+    from cobolstudio.core.datamodel.store import store
+
+    pic = parse_pic("Z(4)9.99")
+    assert isinstance(pic, Pic)
+    field = LayoutField(name="ED", path="ED", level=1, offset=0, length=8, usage="DISPLAY", pic=pic)
+    raw, size_error = store(field, "ABC", rounded=False)
+    assert raw == b" " * 8
+    assert size_error is False
 
 
 def test_numeric_edited_end_to_end_display() -> None:
