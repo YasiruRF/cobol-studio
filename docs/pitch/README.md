@@ -28,8 +28,8 @@ Open <https://cobol-studio-c60a.roarai.app> (or run locally: `make dev-api` + `m
 2. Run. Input is Rs 27,375.00 at 7.25% for 30 days, regular customer. Step through; point at the bytes.
 3. Expected output: interest **163.13**, tax **8.16**, new balance **27,529.97**.
 4. EDGECASE: **50 cases, 44 match, 6 differ** (TRUNCATION 3, PRECISION 2, OVERFLOW 1, ROUNDING 2).
-5. Click a ROUNDING row, Explain (Gemini), Save as Regression.
-6. Say: for this customer the Python rewrite pays **163.12**. The exact value is 163.125; COBOL rounds half-up, Python's `round()` rounds half-to-even on a float.
+5. Click a ROUNDING row (`0.005` / `-0.005` input-truncation examples), Explain (Gemini), Save as Regression.
+6. Say: separately, for the Rs 27,375.00 customer above, the Python rewrite pays **163.12**. The exact value is 163.125; COBOL rounds half-up, Python's `round()` rounds half-to-even on a float.
 
 **REMIT.cbl** (`samples/remit/`): money sent home from abroad, converted to rupees. Fee: flat 2.50 under 100, 1.5% under 1,000, 0.75% above.
 
