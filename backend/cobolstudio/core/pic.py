@@ -27,7 +27,21 @@ MAX_PIC_LENGTH: Final = 65535
 
 _REPEAT = re.compile(r"(.)\((\d+)\)")
 _SUPPORTED: Final = frozenset("9XASVP")
+_EDITED_SYMBOLS: Final = frozenset("Z.,-+$0")
+_EDITED_ALL: Final = frozenset("9VZ.,-+$0")
 _P_PLACEMENT = re.compile(r"(P*)9+(P*)")
+
+
+def expand_pic(raw: str) -> str:
+    """Expand repeat counts like 9(5) -> 99999. Caller ensures valid syntax."""
+    text = raw.upper()
+    parts: list[str] = []
+    pos = 0
+    for match in _REPEAT.finditer(text):
+        parts.append(text[pos : match.start()] + match.group(1) * int(match.group(2)))
+        pos = match.end()
+    parts.append(text[pos:])
+    return "".join(parts)
 
 
 def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
@@ -59,6 +73,8 @@ def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
     if "(" in pic or ")" in pic:
         return invalid(f"invalid repeat count in PICTURE {raw!r}")
     if not set(pic) <= _SUPPORTED:
+        if set(pic) <= _EDITED_ALL and (set(pic) & _EDITED_SYMBOLS):
+            return _parse_numeric_edited(raw, pic, invalid)
         return unsupported(f"PICTURE symbol(s) {''.join(sorted(set(pic) - _SUPPORTED))}")
     if pic.count("S") > 1 or ("S" in pic and not pic.startswith("S")):
         return invalid("S must be at start of PICTURE string")
@@ -100,3 +116,29 @@ def parse_pic(raw: str, src: SrcLoc | None = None) -> Pic | Diagnostic:
         scale = len(pic) - pic.index("V") - 1 if "V" in pic else 0
 
     return Pic(raw=raw, category="NUMERIC", digits=digits, scale=scale, signed=pic.startswith("S"))
+
+
+def _parse_numeric_edited(raw: str, pic: str, invalid: object) -> Pic | Diagnostic:
+    if pic.count(".") > 1:
+        return invalid("decimal point '.' may only occur once in a PICTURE string")  # type: ignore[operator]
+    if pic.count("V") > 1:
+        return invalid("V may only occur once in a PICTURE string")  # type: ignore[operator]
+    if "." in pic and "V" in pic:
+        return invalid("'.' and 'V' cannot both appear in a PICTURE string")  # type: ignore[operator]
+    display = pic.replace("V", "")
+    if not display:
+        return invalid("PICTURE string must contain at least one display position")  # type: ignore[operator]
+    if "." in pic:
+        scale = sum(1 for ch in pic[pic.index(".") + 1 :] if ch in "9Z")
+    elif "V" in pic:
+        scale = sum(1 for ch in pic[pic.index("V") + 1 :] if ch in "9Z")
+    else:
+        scale = 0
+    signed = "-" in pic or "+" in pic
+    return Pic(
+        raw=raw,
+        category="NUMERIC-EDITED",
+        digits=len(display),
+        scale=scale,
+        signed=signed,
+    )

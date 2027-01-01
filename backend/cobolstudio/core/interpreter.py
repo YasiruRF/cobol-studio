@@ -246,7 +246,10 @@ class _Machine:
             value = self._expr(instr.source)
             text = self._move_text(instr.source, value)
             for target in instr.targets:
-                into_text = target.refmod is not None or not _is_numeric(self._field(target.field))
+                target_field = self._field(target.field)
+                into_text = target.refmod is not None or not (
+                    _is_numeric(target_field) or _is_numeric_edited(target_field)
+                )
                 self._write_ref(target, text if into_text else value)
         elif isinstance(instr, Compute):
             self._compute(instr, self._has_size_clause(paragraph, block, index))
@@ -505,7 +508,7 @@ class _Machine:
         self, field: DataItem, offset: int, name: str, value: Value, rounded: bool, keep_on_error: bool
     ) -> bool:
         length = field.length
-        if not _is_numeric(field):
+        if not (_is_numeric(field) or _is_numeric_edited(field)):
             self.storage[offset : offset + length] = self._fill(value, length)
             return False
         if isinstance(value, _Figurative):
@@ -759,6 +762,10 @@ class _Machine:
 
 def _is_numeric(field: DataItem) -> bool:
     return field.pic is not None and field.pic.category == "NUMERIC"
+
+
+def _is_numeric_edited(field: DataItem) -> bool:
+    return field.pic is not None and field.pic.category == "NUMERIC-EDITED"
 
 
 def _numeric_display(value: Decimal, digits: int, scale: int, signed: bool) -> str:
