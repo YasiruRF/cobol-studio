@@ -44,6 +44,7 @@ from cobolstudio.contracts.ir import (
     Display,
     Expr,
     Initialize,
+    InspectOp,
     Instr,
     Jump,
     LitExpr,
@@ -60,6 +61,8 @@ from cobolstudio.contracts.ir import (
     SetTrue,
     SizeError,
     Stop,
+    StringOp,
+    StringSource,
     Terminator,
 )
 from cobolstudio.core import ast
@@ -228,6 +231,34 @@ class _Lowerer:
                     self.emit(SetTrue(condition=cond.condition, src=stmt.src))
         elif isinstance(stmt, ast.Initialize):
             self.emit(Initialize(targets=[self.ref(t) for t in stmt.targets], src=stmt.src))
+        elif isinstance(stmt, ast.StringStmt):
+            self.emit(
+                StringOp(
+                    sources=[
+                        StringSource(
+                            value=self.expr(s.value),
+                            delimited_by=self.expr(s.delimited_by) if s.delimited_by is not None else None,
+                        )
+                        for s in stmt.sources
+                    ],
+                    into=self.ref(stmt.into),
+                    pointer=self.ref(stmt.pointer) if stmt.pointer is not None else None,
+                    src=stmt.src,
+                )
+            )
+        elif isinstance(stmt, ast.InspectStmt):
+            self.emit(
+                InspectOp(
+                    target=self.ref(stmt.target),
+                    tally_counter=self.ref(stmt.tally_counter) if stmt.tally_counter is not None else None,
+                    tally_mode=stmt.tally_mode,
+                    tally_pattern=self.expr(stmt.tally_pattern) if stmt.tally_pattern is not None else None,
+                    replace_mode=stmt.replace_mode,
+                    replace_from=self.expr(stmt.replace_from) if stmt.replace_from is not None else None,
+                    replace_to=self.expr(stmt.replace_to) if stmt.replace_to is not None else None,
+                    src=stmt.src,
+                )
+            )
         elif isinstance(stmt, ast.Stop):
             self.terminate(Stop(kind=stmt.kind, src=stmt.src))
         elif isinstance(stmt, ast.Exit) and stmt.kind == "PARAGRAPH":

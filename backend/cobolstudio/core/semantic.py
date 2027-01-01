@@ -446,6 +446,36 @@ class _Checker:
         elif isinstance(stmt, ast.Initialize):
             for target in stmt.targets:
                 self.data(target)
+        elif isinstance(stmt, ast.StringStmt):
+            for source in stmt.sources:
+                self.expr(source.value)
+                if source.delimited_by is not None:
+                    self.expr(source.delimited_by)
+            self.data(stmt.into)
+            if stmt.pointer is not None:
+                ptr = self.data(stmt.pointer)
+                if ptr is not None and not _is_numeric(ptr):
+                    self.report(
+                        "CS3015",
+                        f"STRING POINTER '{stmt.pointer.name.upper()}' is not numeric",
+                        stmt.pointer.src,
+                    )
+        elif isinstance(stmt, ast.InspectStmt):
+            self.data(stmt.target)
+            if stmt.tally_counter is not None:
+                counter = self.data(stmt.tally_counter)
+                if counter is not None and not _is_numeric(counter):
+                    self.report(
+                        "CS3015",
+                        f"INSPECT TALLYING counter '{stmt.tally_counter.name.upper()}' is not numeric",
+                        stmt.tally_counter.src,
+                    )
+            if stmt.tally_pattern is not None:
+                self.expr(stmt.tally_pattern)
+            if stmt.replace_from is not None:
+                self.expr(stmt.replace_from)
+            if stmt.replace_to is not None:
+                self.expr(stmt.replace_to)
         return stmt
 
     def move(self, stmt: ast.Move) -> None:

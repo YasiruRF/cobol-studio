@@ -35,6 +35,7 @@ from cobolstudio.contracts.ir import (
     Expr,
     FigLit,
     Initialize,
+    InspectOp,
     Jump,
     LitExpr,
     Logic,
@@ -49,6 +50,7 @@ from cobolstudio.contracts.ir import (
     SetTrue,
     SizeError,
     Stop,
+    StringOp,
     StrLit,
 )
 from cobolstudio.contracts.layout import LayoutField
@@ -283,7 +285,81 @@ class _Machine:
         elif isinstance(instr, Initialize):
             for target in instr.targets:
                 self._initialize_target(target)
+        elif isinstance(instr, StringOp):
+            self._exec_string(instr)
+        elif isinstance(instr, InspectOp):
+            self._exec_inspect(instr)
         return paragraph, block, index + 1, src, getattr(instr, "op", "UNKNOWN"), None
+
+    def _as_str(self, value: Value) -> str:
+        if isinstance(value, _Figurative):
+            return value.pattern.decode("ascii", errors="replace")
+        if isinstance(value, Decimal):
+            return format(value, "f")
+        return str(value)
+
+    def _exec_string(self, instr: StringOp) -> None:
+        into_field = self._field(instr.into.field)
+        offset, length, _ = self._ref_location(instr.into, into_field)
+        buf = bytearray(self.storage[offset : offset + length])
+        pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
+        if pos < 0:
+            pos = 0
+        for s in instr.sources:
+            chunk = self._as_str(self._expr(s.value))
+            if s.delimited_by is not None:
+                delim = self._as_str(self._expr(s.delimited_by))
+                if delim:
+                    idx = chunk.find(delim)
+                    if idx != -1:
+                        chunk = chunk[:idx]
+            for ch in chunk.encode("ascii", errors="replace"):
+                if pos >= length:
+                    break
+                buf[pos] = ch
+                pos += 1
+        self.storage[offset : offset + length] = buf
+        if instr.pointer is not None:
+            self._write_ref(instr.pointer, Decimal(pos + 1))
+
+    def _exec_inspect(self, instr: InspectOp) -> None:
+        target_field = self._field(instr.target.field)
+        offset, length, _ = self._ref_location(instr.target, target_field)
+        text = self.storage[offset : offset + length].decode("ascii", errors="replace")
+        if instr.tally_counter is not None and instr.tally_mode is not None:
+            existing = int(self._read_ref(instr.tally_counter))
+            if instr.tally_mode == "CHARACTERS":
+                count = len(text)
+            else:
+                pat = self._as_str(self._expr(instr.tally_pattern)) if instr.tally_pattern else ""
+                if not pat:
+                    count = 0
+                elif instr.tally_mode == "ALL":
+                    count = text.count(pat)
+                else:  # LEADING
+                    count = 0
+                    idx = 0
+                    while text.startswith(pat, idx):
+                        count += 1
+                        idx += len(pat)
+            self._write_ref(instr.tally_counter, Decimal(existing + count))
+        if instr.replace_mode is not None and instr.replace_from is not None and instr.replace_to is not None:
+            src = self._as_str(self._expr(instr.replace_from))
+            dst = self._as_str(self._expr(instr.replace_to))
+            if src:
+                if instr.replace_mode == "ALL":
+                    text = text.replace(src, dst)
+                elif instr.replace_mode == "FIRST":
+                    text = text.replace(src, dst, 1)
+                else:  # LEADING
+                    parts: list[str] = []
+                    idx = 0
+                    while text.startswith(src, idx):
+                        parts.append(dst)
+                        idx += len(src)
+                    text = "".join(parts) + text[idx:]
+            raw = text.encode("ascii", errors="replace")[:length].ljust(length, b" ")
+            self.storage[offset : offset + length] = raw
 
     def _has_size_clause(self, paragraph: str, block: str, index: int) -> bool:
         """Lowering ends an arithmetic block with a SizeError branch iff the clause is coded."""
