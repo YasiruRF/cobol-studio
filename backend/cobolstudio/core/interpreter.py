@@ -52,6 +52,7 @@ from cobolstudio.contracts.ir import (
     Stop,
     StringOp,
     StrLit,
+    UnstringOp,
 )
 from cobolstudio.contracts.layout import LayoutField
 from cobolstudio.contracts.trace import FieldChange, RunOutcome, RuntimeErr, Trace, TraceEvent
@@ -289,6 +290,8 @@ class _Machine:
             self._exec_string(instr)
         elif isinstance(instr, InspectOp):
             self._exec_inspect(instr)
+        elif isinstance(instr, UnstringOp):
+            self._exec_unstring(instr)
         return paragraph, block, index + 1, src, getattr(instr, "op", "UNKNOWN"), None
 
     def _as_str(self, value: Value) -> str:
@@ -360,6 +363,46 @@ class _Machine:
                     text = "".join(parts) + text[idx:]
             raw = text.encode("ascii", errors="replace")[:length].ljust(length, b" ")
             self.storage[offset : offset + length] = raw
+
+    def _exec_unstring(self, instr: UnstringOp) -> None:
+        src_field = self._field(instr.source.field)
+        offset, length, _ = self._ref_location(instr.source, src_field)
+        text = self.storage[offset : offset + length].decode("ascii", errors="replace")
+        pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
+        if pos < 0:
+            pos = 0
+        delims = [(self._as_str(self._expr(d.value)), d.all) for d in instr.delimiters]
+        written = 0
+        for target in instr.targets:
+            if pos >= len(text):
+                break
+            best_idx = len(text)
+            best_len = 0
+            best_all = False
+            for d_str, is_all in delims:
+                if not d_str:
+                    continue
+                idx = text.find(d_str, pos)
+                if idx != -1 and idx < best_idx:
+                    best_idx = idx
+                    best_len = len(d_str)
+                    best_all = is_all
+            part = text[pos:best_idx]
+            self._write_ref(target, part)
+            written += 1
+            if best_len == 0:
+                pos = len(text)
+            else:
+                pos = best_idx + best_len
+                if best_all:
+                    matched = text[best_idx : best_idx + best_len]
+                    while text.startswith(matched, pos):
+                        pos += best_len
+        if instr.pointer is not None:
+            self._write_ref(instr.pointer, Decimal(pos + 1))
+        if instr.tallying is not None:
+            existing = int(self._read_ref(instr.tallying))
+            self._write_ref(instr.tallying, Decimal(existing + written))
 
     def _has_size_clause(self, paragraph: str, block: str, index: int) -> bool:
         """Lowering ends an arithmetic block with a SizeError branch iff the clause is coded."""

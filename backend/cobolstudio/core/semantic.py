@@ -476,6 +476,28 @@ class _Checker:
                 self.expr(stmt.replace_from)
             if stmt.replace_to is not None:
                 self.expr(stmt.replace_to)
+        elif isinstance(stmt, ast.UnstringStmt):
+            self.data(stmt.source)
+            for d in stmt.delimiters:
+                self.expr(d.value)
+            for target in stmt.targets:
+                self.data(target)
+            if stmt.pointer is not None:
+                ptr = self.data(stmt.pointer)
+                if ptr is not None and not _is_numeric(ptr):
+                    self.report(
+                        "CS3015",
+                        f"UNSTRING POINTER '{stmt.pointer.name.upper()}' is not numeric",
+                        stmt.pointer.src,
+                    )
+            if stmt.tallying is not None:
+                cnt = self.data(stmt.tallying)
+                if cnt is not None and not _is_numeric(cnt):
+                    self.report(
+                        "CS3015",
+                        f"UNSTRING TALLYING '{stmt.tallying.name.upper()}' is not numeric",
+                        stmt.tallying.src,
+                    )
         return stmt
 
     def move(self, stmt: ast.Move) -> None:
