@@ -205,3 +205,25 @@ def test_case_trace_packs_input_and_runs_interpreter(setup):
     assert data["trace_id"].startswith("t-")
     assert data["trace"]["outcome"]["status"] == "completed"
     assert len(data["trace"]["events"]) > 0
+
+
+def test_case_trace_preserves_high_bit_comp3_bytes(setup):
+    client, _, _ = setup
+    loan_dir = ROOT / "samples" / "loancalc"
+    loan_src = (loan_dir / "LOANCALC.cbl").read_text()
+    loan_mapping = json.loads((loan_dir / "mapping.json").read_text())
+    res = client.post(
+        "/api/edgecase/case-trace",
+        json={
+            "source": {"main": "LOANCALC.cbl", "files": {"LOANCALC.cbl": loan_src}},
+            "mapping": loan_mapping,
+            "inputs": {
+                "balance": "9999999.99",
+                "rate": "0.050",
+                "days_late": "31",
+            },
+        },
+    )
+    assert res.status_code == 200, res.text
+    trace = res.json()["trace"]
+    assert trace["outcome"]["status"] == "completed", trace["outcome"]

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, DivisionByZero, InvalidOperation
+from decimal import Decimal, DivisionByZero, InvalidOperation, Overflow
 from itertools import product
 from typing import TypeAlias
 
@@ -213,7 +213,7 @@ class _Machine:
         except _RuntimeFault as fault:
             status = "runtime_error"
             error = RuntimeErr(code=fault.code, message=str(fault), src=fault.src)
-        except (InvalidOperation, DivisionByZero, OverflowError, ValueError, TypeError) as fault:
+        except (InvalidOperation, DivisionByZero, Overflow, OverflowError, ValueError, TypeError) as fault:
             status = "runtime_error"
             error = RuntimeErr(code="CS7002", message=str(fault))
 
@@ -296,7 +296,7 @@ class _Machine:
 
     def _as_str(self, value: Value) -> str:
         if isinstance(value, _Figurative):
-            return value.pattern.decode("ascii", errors="replace")
+            return value.pattern.decode(_TEXT, errors="replace")
         if isinstance(value, Decimal):
             return format(value, "f")
         return str(value)
@@ -316,7 +316,7 @@ class _Machine:
                     idx = chunk.find(delim)
                     if idx != -1:
                         chunk = chunk[:idx]
-            for ch in chunk.encode("ascii", errors="replace"):
+            for ch in chunk.encode(_TEXT, errors="replace"):
                 if pos >= length:
                     break
                 buf[pos] = ch
@@ -328,7 +328,7 @@ class _Machine:
     def _exec_inspect(self, instr: InspectOp) -> None:
         target_field = self._field(instr.target.field)
         offset, length, _ = self._ref_location(instr.target, target_field)
-        text = self.storage[offset : offset + length].decode("ascii", errors="replace")
+        text = self.storage[offset : offset + length].decode(_TEXT, errors="replace")
         if instr.tally_counter is not None and instr.tally_mode is not None:
             existing = int(self._read_ref(instr.tally_counter))
             if instr.tally_mode == "CHARACTERS":
@@ -361,13 +361,13 @@ class _Machine:
                         parts.append(dst)
                         idx += len(src)
                     text = "".join(parts) + text[idx:]
-            raw = text.encode("ascii", errors="replace")[:length].ljust(length, b" ")
+            raw = text.encode(_TEXT, errors="replace")[:length].ljust(length, b" ")
             self.storage[offset : offset + length] = raw
 
     def _exec_unstring(self, instr: UnstringOp) -> None:
         src_field = self._field(instr.source.field)
         offset, length, _ = self._ref_location(instr.source, src_field)
-        text = self.storage[offset : offset + length].decode("ascii", errors="replace")
+        text = self.storage[offset : offset + length].decode(_TEXT, errors="replace")
         pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
         if pos < 0:
             pos = 0
@@ -388,7 +388,9 @@ class _Machine:
                     best_len = len(d_str)
                     best_all = is_all
             part = text[pos:best_idx]
-            self._write_ref(target, part)
+            target_field = self._field(target.field)
+            value: Value = Decimal(0) if _is_numeric(target_field) and not part.strip() else part
+            self._write_ref(target, value)
             written += 1
             if best_len == 0:
                 pos = len(text)
@@ -423,7 +425,7 @@ class _Machine:
             results = [
                 (target, self._arithmetic_target_value(instr, target, value)) for target in instr.targets
             ]
-        except (DivisionByZero, InvalidOperation):
+        except (DivisionByZero, InvalidOperation, Overflow):
             self.size_error = True
             return
         for target, result in results:
@@ -777,7 +779,7 @@ class _Machine:
             }
             return values[instr.source]
         try:
-            return next(self.stdin).rstrip("\r\n")
+            return next(self.stdin)
         except StopIteration as exc:
             raise _RuntimeFault("CS7008", "ACCEPT read past end of input", src) from exc
 

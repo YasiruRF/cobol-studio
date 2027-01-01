@@ -17,10 +17,12 @@ from .codec import encode, exact_context
 
 def format_numeric_edited(pattern: str, value: Decimal, rounded: bool) -> str:
     """Format a Decimal into a COBOL numeric-edited DISPLAY string (Z . , - + $ 0)."""
-    pic = expand_pic(pattern).replace("V", "")
+    pic = expand_pic(pattern)
     negative = value < 0
     if "." in pic:
-        int_pat, frac_pat = pic.split(".", 1)
+        int_pat, frac_pat = pic.replace("V", "").split(".", 1)
+    elif "V" in pic:
+        int_pat, frac_pat = pic.split("V", 1)
     else:
         int_pat, frac_pat = pic, ""
 

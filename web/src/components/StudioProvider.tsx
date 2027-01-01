@@ -121,6 +121,9 @@ function useStudioState(samples: Sample[]) {
         setDirty(false);
       } else if (action === "run") {
         const stdinLines = customStdin === "" ? [] : customStdin.split("\n");
+        if (origin.compile !== "live" || dirty || !compileResult.ok) {
+          await compileFor(gen);
+        }
         setTrace(fresh(gen, await api.run({ source, stdin: stdinLines })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
@@ -207,6 +210,7 @@ function useStudioState(samples: Sample[]) {
       }
       const gen = generation.current;
       try {
+        await compileFor(gen);
         const res = fresh(gen, await api.edgecaseCaseTrace({ source, mapping: sample.edgecase.mapping, inputs: testCase.inputs }));
         setTrace(res.trace);
         setOrigin((o) => ({ ...o, run: "live" }));

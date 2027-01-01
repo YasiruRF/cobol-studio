@@ -570,7 +570,7 @@ class _Parser:
             self.unsupported("UNSTRING without DELIMITED BY", src)
         self.expect("INTO")
         targets: list[ast.Name] = []
-        while self.peek().kind is K.IDENT and not self.is_word("WITH", "POINTER", "TALLYING", "END-UNSTRING"):
+        while _is_data_name(self.peek()) and not self.is_word("POINTER", "TALLYING"):
             targets.append(self.name())
         if not targets:
             self.fail("expected at least one target after INTO")
@@ -1072,7 +1072,7 @@ class _Parser:
         return ast.NotCond(operand=cond) if negated else cond
 
     def at_relop(self, ahead: int = 0) -> bool:
-        return self.is_op("=", "<", ">", "<=", ">=", ahead=ahead) or self.is_word(
+        return self.is_op("=", "<>", "<", ">", "<=", ">=", ahead=ahead) or self.is_word(
             "EQUAL", "GREATER", "LESS", ahead=ahead
         )
 

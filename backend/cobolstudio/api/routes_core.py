@@ -211,7 +211,7 @@ def edgecase_case_trace(req: CaseTraceRequest, space: Space) -> RunResponse:
         message = f"{req.source.main} has {errors} compile error(s); fix them before running"
         raise ApiException(422, "COMPILE_FAILED", message, result.diagnostics)
     try:
-        record = _pack(req.mapping.input_layout, req.mapping, req.inputs).decode("ascii", errors="replace")
+        record = _pack(req.mapping.input_layout, req.mapping, req.inputs).decode("latin-1")
     except Exception as exc:
         raise ApiException(422, "INVALID_CASE_INPUT", f"could not pack input record: {exc}") from exc
     trace = interpret(result.program, stdin=[record], step_limit=req.step_limit)
