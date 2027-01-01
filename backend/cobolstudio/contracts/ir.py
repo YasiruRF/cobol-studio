@@ -225,8 +225,23 @@ class InspectOp(Strict):
     src: SrcLoc
 
 
+class UnstringDelimiter(Strict):
+    value: Expr
+    all: bool = False
+
+
+class UnstringOp(Strict):
+    op: Literal["UNSTRING"] = "UNSTRING"
+    source: Ref
+    delimiters: list[UnstringDelimiter] = Field(min_length=1)
+    targets: list[Ref] = Field(min_length=1)
+    pointer: Ref | None = None
+    tallying: Ref | None = None
+    src: SrcLoc
+
+
 Instr = Annotated[
-    Union[Move, Compute, PerformCall, Display, Accept, SetTrue, Initialize, StringOp, InspectOp],
+    Union[Move, Compute, PerformCall, Display, Accept, SetTrue, Initialize, StringOp, InspectOp, UnstringOp],
     Field(discriminator="op"),
 ]
 
