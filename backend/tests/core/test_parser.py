@@ -417,15 +417,14 @@ def test_unsupported_statements_are_cs9001_without_crashing():
         "SET I UP BY 1.",
         "DISPLAY 'STILL HERE'.",
     )
-    assert _codes(result) == ["CS9001"] * 5
+    assert _codes(result) == ["CS9001"] * 4
     assert [d.message for d in result.diagnostics] == [
         "unsupported: GO statement",
         "unsupported: NEXT SENTENCE",
-        "unsupported: MOVE CORRESPONDING",
         "unsupported: INSPECT statement",
         "unsupported: SET other than SET condition TO TRUE",
     ]
-    assert result.program is not None and len(result.program.paragraphs[0].body) == 1
+    assert result.program is not None and len(result.program.paragraphs[0].body) == 2
 
 
 def test_missing_identification_division():

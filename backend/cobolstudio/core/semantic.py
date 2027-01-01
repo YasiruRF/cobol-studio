@@ -449,6 +449,26 @@ class _Checker:
         return stmt
 
     def move(self, stmt: ast.Move) -> None:
+        if stmt.corresponding:
+            if not isinstance(stmt.source, ast.Name):
+                self.report("CS3016", "MOVE CORRESPONDING requires a group name", stmt.src)
+                return
+            src_item = self.data(stmt.source)
+            if src_item is not None and src_item.pic is not None:
+                self.report(
+                    "CS3016",
+                    f"MOVE CORRESPONDING source '{stmt.source.name.upper()}' is not a group item",
+                    stmt.source.src,
+                )
+            for target in stmt.targets:
+                dst_item = self.data(target)
+                if dst_item is not None and dst_item.pic is not None:
+                    self.report(
+                        "CS3016",
+                        f"MOVE CORRESPONDING target '{target.name.upper()}' is not a group item",
+                        target.src,
+                    )
+            return
         self.expr(stmt.source)
         source = stmt.source
         source_item = self.symbols.resolve(source) if isinstance(source, ast.Name) else None
@@ -557,7 +577,20 @@ class _Checker:
                 )
             self.expr(loop.from_, numeric=True)
             self.expr(loop.by, numeric=True)
-            loop = replace(loop, until=self.cond(loop.until))
+            checked_after: list[ast.VaryingAfter] = []
+            for clause in loop.after:
+                a_item = self.data(clause.var)
+                if a_item is not None and not _is_numeric(a_item):
+                    self.report(
+                        "CS3015",
+                        f"PERFORM VARYING AFTER '{clause.var.name.upper()}' is not a numeric field",
+                        clause.var.src,
+                        "the AFTER counter needs a numeric (PIC 9) item",
+                    )
+                self.expr(clause.from_, numeric=True)
+                self.expr(clause.by, numeric=True)
+                checked_after.append(replace(clause, until=self.cond(clause.until)))
+            loop = replace(loop, until=self.cond(loop.until), after=tuple(checked_after))
         return replace(stmt, loop=loop, body=self.opt_stmts(stmt.body))
 
     def paragraph(self, name: str, src: SrcLoc) -> None:

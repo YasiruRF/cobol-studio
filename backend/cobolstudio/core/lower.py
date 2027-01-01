@@ -111,6 +111,7 @@ class _Lowerer:
         self.para_name = ""
         self.blocks: list[_Block] = []
         self.cur: _Block | None = None
+        self._para_exit: _Block | None = None
 
     # ------------------------------------------------------------ program
 
@@ -137,9 +138,14 @@ class _Lowerer:
 
     def paragraph(self, para: ast.Paragraph, name: str, next_para: str | None) -> Paragraph:
         self.section, self.para_name, self.blocks, self.cur = para.section, name, [], None
+        self._para_exit = None
         entry = self.new_block()
         self.start(entry)
         self.stmts(para.body)
+        if self._para_exit is not None:
+            if self.cur is not None:
+                self.jump(self._para_exit)
+            self.start(self._para_exit)
         if self.cur is not None:
             self.terminate(ParaEnd(next_para=next_para))
         blocks = [
@@ -185,9 +191,16 @@ class _Lowerer:
 
     def stmt(self, stmt: ast.Stmt) -> None:
         if isinstance(stmt, ast.Move):
-            self.emit(
-                Move(source=self.expr(stmt.source), targets=[self.ref(t) for t in stmt.targets], src=stmt.src)
-            )
+            if stmt.corresponding:
+                self.move_corresponding(stmt)
+            else:
+                self.emit(
+                    Move(
+                        source=self.expr(stmt.source),
+                        targets=[self.ref(t) for t in stmt.targets],
+                        src=stmt.src,
+                    )
+                )
         elif isinstance(stmt, ast.Compute):
             targets = [self.target(t) for t in stmt.targets]
             self.emit(Compute(verb="COMPUTE", targets=targets, expr=self.expr(stmt.expr), src=stmt.src))
@@ -217,7 +230,51 @@ class _Lowerer:
             self.emit(Initialize(targets=[self.ref(t) for t in stmt.targets], src=stmt.src))
         elif isinstance(stmt, ast.Stop):
             self.terminate(Stop(kind=stmt.kind, src=stmt.src))
-        # CONTINUE and EXIT lower to nothing.
+        elif isinstance(stmt, ast.Exit) and stmt.kind == "PARAGRAPH":
+            if self._para_exit is None:
+                self._para_exit = self.new_block()
+            self.jump(self._para_exit, src=stmt.src)
+        # CONTINUE and plain EXIT lower to nothing.
+
+    def move_corresponding(self, stmt: ast.Move) -> None:
+        if not isinstance(stmt.source, ast.Name):
+            return
+        src_group = self.symbols.resolve(stmt.source)
+        if src_group is None:
+            return
+        children_by_parent: dict[str, list[DataItem]] = {}
+        for f in self.fields:
+            if f.parent is not None:
+                children_by_parent.setdefault(f.parent, []).append(f)
+
+        def leaf_map(group_id: str, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], DataItem]:
+            out: dict[tuple[str, ...], DataItem] = {}
+            for child in children_by_parent.get(group_id, []):
+                if child.name.upper() == "FILLER" or child.redefines is not None:
+                    continue
+                path = (*prefix, child.name.upper())
+                if child.pic is not None:
+                    out[path] = child
+                else:
+                    out.update(leaf_map(child.id, path))
+            return out
+
+        src_leaves = leaf_map(src_group.id)
+        for target in stmt.targets:
+            dst_group = self.symbols.resolve(target)
+            if dst_group is None:
+                continue
+            dst_leaves = leaf_map(dst_group.id)
+            for path, src_field in src_leaves.items():
+                dst_field = dst_leaves.get(path)
+                if dst_field is not None:
+                    self.emit(
+                        Move(
+                            source=Ref(field=src_field.id),
+                            targets=[Ref(field=dst_field.id)],
+                            src=stmt.src,
+                        )
+                    )
 
     def arithmetic(self, stmt: ast.Arithmetic) -> Compute:
         operands = [self.expr(o) for o in stmt.operands]
@@ -375,31 +432,49 @@ class _Lowerer:
                 self.jump(header)
             self.start(exit_)
         elif isinstance(loop, ast.Varying):
-            var = self.ref(loop.var)
-            increment = Compute(verb="ADD", targets=[ArithTarget(ref=var)], expr=self.expr(loop.by), src=src)
-            self.emit(Move(source=self.expr(loop.from_), targets=[var], src=src))
-            body, exit_ = self.new_block(), self.new_block()
-            if loop.test_after:
-                step = self.new_block()
-                self.jump(body)
-                self.start(body)
-                self.perform_body(stmt)
-                self.branch(self.cond(loop.until), exit_, step, src)
-                self.start(step)
-                self.emit(increment)
-                self.jump(body)
-            else:
-                header = self.new_block()
-                self.jump(header)
-                self.start(header)
-                self.branch(self.cond(loop.until), exit_, body, src)
-                self.start(body)
-                self.perform_body(stmt)
-                self.emit(increment)
-                self.jump(header)
-            self.start(exit_)
+            clauses = [
+                (loop.var, loop.from_, loop.by, loop.until),
+                *((a.var, a.from_, a.by, a.until) for a in loop.after),
+            ]
+            self._emit_varying(clauses, 0, loop.test_after, stmt)
         else:
             self.perform_body(stmt)
+
+    def _emit_varying(
+        self,
+        clauses: list[tuple[ast.Name, ast.Expr, ast.Expr, ast.Cond]],
+        idx: int,
+        test_after: bool,
+        stmt: ast.Perform,
+    ) -> None:
+        if idx >= len(clauses):
+            self.perform_body(stmt)
+            return
+        v_name, v_from, v_by, v_until = clauses[idx]
+        src = stmt.src
+        var = self.ref(v_name)
+        increment = Compute(verb="ADD", targets=[ArithTarget(ref=var)], expr=self.expr(v_by), src=src)
+        self.emit(Move(source=self.expr(v_from), targets=[var], src=src))
+        body, exit_ = self.new_block(), self.new_block()
+        if test_after:
+            step = self.new_block()
+            self.jump(body)
+            self.start(body)
+            self._emit_varying(clauses, idx + 1, test_after, stmt)
+            self.branch(self.cond(v_until), exit_, step, src)
+            self.start(step)
+            self.emit(increment)
+            self.jump(body)
+        else:
+            header = self.new_block()
+            self.jump(header)
+            self.start(header)
+            self.branch(self.cond(v_until), exit_, body, src)
+            self.start(body)
+            self._emit_varying(clauses, idx + 1, test_after, stmt)
+            self.emit(increment)
+            self.jump(header)
+        self.start(exit_)
 
     def perform_body(self, stmt: ast.Perform) -> None:
         if stmt.body is not None:

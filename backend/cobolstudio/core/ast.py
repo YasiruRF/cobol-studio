@@ -107,6 +107,7 @@ class Move:
     source: Expr
     targets: tuple[Name, ...]
     src: SrcLoc
+    corresponding: bool = False
 
 
 @dataclass(frozen=True)
@@ -201,12 +202,21 @@ class Until:
 
 
 @dataclass(frozen=True)
+class VaryingAfter:
+    var: Name
+    from_: Expr
+    by: Expr
+    until: Cond
+
+
+@dataclass(frozen=True)
 class Varying:
     var: Name
     from_: Expr
     by: Expr
     until: Cond
     test_after: bool = False
+    after: tuple[VaryingAfter, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -260,9 +270,10 @@ class Continue:
 
 @dataclass(frozen=True)
 class Exit:
-    """Plain EXIT (paragraph end marker; a no-op)."""
+    """EXIT (no-op marker) or EXIT PARAGRAPH (jump to paragraph end)."""
 
     src: SrcLoc
+    kind: Literal["EXIT", "PARAGRAPH"] = "EXIT"
 
 
 Stmt = Union[
