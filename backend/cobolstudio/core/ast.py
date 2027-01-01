@@ -276,6 +276,32 @@ class Exit:
     kind: Literal["EXIT", "PARAGRAPH"] = "EXIT"
 
 
+@dataclass(frozen=True)
+class StringSource:
+    value: Expr
+    delimited_by: Expr | None = None
+
+
+@dataclass(frozen=True)
+class StringStmt:
+    sources: tuple[StringSource, ...]
+    into: Name
+    src: SrcLoc
+    pointer: Name | None = None
+
+
+@dataclass(frozen=True)
+class InspectStmt:
+    target: Name
+    src: SrcLoc
+    tally_counter: Name | None = None
+    tally_mode: Literal["ALL", "LEADING", "CHARACTERS"] | None = None
+    tally_pattern: Expr | None = None
+    replace_mode: Literal["ALL", "LEADING", "FIRST"] | None = None
+    replace_from: Expr | None = None
+    replace_to: Expr | None = None
+
+
 Stmt = Union[
     Move,
     Compute,
@@ -290,6 +316,8 @@ Stmt = Union[
     Stop,
     Continue,
     Exit,
+    StringStmt,
+    InspectStmt,
 ]
 
 # ---------------------------------------------------------------- program

@@ -71,6 +71,8 @@ _SUPPORTED_VERBS: Final = frozenset(
         "GOBACK",
         "CONTINUE",
         "EXIT",
+        "STRING",
+        "INSPECT",
     ]
 )
 
@@ -84,7 +86,6 @@ _UNSUPPORTED_VERBS: Final = frozenset(
         "ENTRY",
         "EXEC",
         "GO",
-        "INSPECT",
         "MERGE",
         "NEXT",
         "OPEN",
@@ -95,7 +96,6 @@ _UNSUPPORTED_VERBS: Final = frozenset(
         "SEARCH",
         "SORT",
         "START",
-        "STRING",
         "UNSTRING",
         "WRITE",
     ]
@@ -511,6 +511,10 @@ class _Parser:
             return ast.Stop(kind="GOBACK", src=src)
         if verb == "CONTINUE":
             return ast.Continue(src=src)
+        if verb == "STRING":
+            return self.string_stmt(src)
+        if verb == "INSPECT":
+            return self.inspect_stmt(src)
         # EXIT
         if self.accept("PROGRAM"):
             return ast.Stop(kind="EXIT PROGRAM", src=src)
@@ -519,6 +523,81 @@ class _Parser:
         if self.is_word("SECTION", "PERFORM"):
             self.unsupported(f"EXIT {self.peek().value}", src)
         return ast.Exit(src=src)
+
+    def string_stmt(self, src: SrcLoc) -> ast.StringStmt:
+        sources: list[ast.StringSource] = []
+        while self.at_operand() and not self.is_word("DELIMITED", "INTO", "END-STRING"):
+            batch: list[ast.Expr] = []
+            while self.at_operand() and not self.is_word("DELIMITED", "INTO", "END-STRING"):
+                batch.append(self.operand())
+            if self.accept("DELIMITED"):
+                self.accept("BY")
+                if self.accept("SIZE"):
+                    delim: ast.Expr | None = None
+                else:
+                    delim = self.operand()
+            else:
+                delim = None
+            for item in batch:
+                sources.append(ast.StringSource(value=item, delimited_by=delim))
+        if not sources:
+            self.fail("expected at least one source item in STRING")
+        self.expect("INTO")
+        into = self.name()
+        pointer: ast.Name | None = None
+        if self.accept("WITH"):
+            self.expect("POINTER")
+            pointer = self.name()
+        elif self.accept("POINTER"):
+            pointer = self.name()
+        self.accept("END-STRING")
+        return ast.StringStmt(sources=tuple(sources), into=into, src=src, pointer=pointer)
+
+    def inspect_stmt(self, src: SrcLoc) -> ast.InspectStmt:
+        target = self.name()
+        tally_counter: ast.Name | None = None
+        tally_mode: Literal["ALL", "LEADING", "CHARACTERS"] | None = None
+        tally_pattern: ast.Expr | None = None
+        replace_mode: Literal["ALL", "LEADING", "FIRST"] | None = None
+        replace_from: ast.Expr | None = None
+        replace_to: ast.Expr | None = None
+        if self.accept("TALLYING"):
+            tally_counter = self.name()
+            self.expect("FOR")
+            if self.accept("CHARACTERS"):
+                tally_mode = "CHARACTERS"
+            elif self.accept("ALL"):
+                tally_mode = "ALL"
+                tally_pattern = self.operand()
+            elif self.accept("LEADING"):
+                tally_mode = "LEADING"
+                tally_pattern = self.operand()
+            else:
+                self.fail("expected ALL, LEADING, or CHARACTERS after FOR")
+        if self.accept("REPLACING"):
+            if self.accept("ALL"):
+                replace_mode = "ALL"
+            elif self.accept("LEADING"):
+                replace_mode = "LEADING"
+            elif self.accept("FIRST"):
+                replace_mode = "FIRST"
+            else:
+                self.fail("expected ALL, LEADING, or FIRST after REPLACING")
+            replace_from = self.operand()
+            self.expect("BY")
+            replace_to = self.operand()
+        if tally_counter is None and replace_mode is None:
+            self.unsupported("INSPECT without TALLYING or REPLACING", src)
+        return ast.InspectStmt(
+            target=target,
+            src=src,
+            tally_counter=tally_counter,
+            tally_mode=tally_mode,
+            tally_pattern=tally_pattern,
+            replace_mode=replace_mode,
+            replace_from=replace_from,
+            replace_to=replace_to,
+        )
 
     def compute(self, src: SrcLoc) -> ast.Compute:
         targets = self.arith_targets()
