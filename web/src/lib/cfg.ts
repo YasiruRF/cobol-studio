@@ -1,4 +1,5 @@
 // W-04 graph and data-flow facts derived from the IR (deterministic; no AI involved).
+import dagre from "@dagrejs/dagre";
 import type { BasicBlock, Program, Trace } from "@/types/contracts";
 
 export interface CfgBlock {
@@ -188,4 +189,41 @@ export function paragraphCfg(cfg: { blocks: CfgBlock[]; edges: CfgEdge[] }) {
 
 export function fieldLine(program: Program, fieldId: string): number | null {
   return program.fields.find((f) => f.id === fieldId)?.src?.line ?? null;
+}
+
+export interface LayoutNode {
+  id: string;
+  width: number;
+  height: number;
+}
+
+export interface LayoutEdge {
+  source: string;
+  target: string;
+}
+
+/** Top-down Sugiyama layered layout via dagre (returns top-left coordinates for React Flow nodes). */
+export function layoutGraph(
+  nodes: LayoutNode[],
+  edges: LayoutEdge[],
+  opts: { rankdir?: "TB" | "LR"; nodesep?: number; ranksep?: number } = {},
+): Map<string, { x: number; y: number }> {
+  const g = new dagre.graphlib.Graph();
+  g.setDefaultEdgeLabel(() => ({}));
+  g.setGraph({
+    rankdir: opts.rankdir ?? "TB",
+    nodesep: opts.nodesep ?? 44,
+    ranksep: opts.ranksep ?? 56,
+    marginx: 20,
+    marginy: 20,
+  });
+  for (const n of nodes) g.setNode(n.id, { width: n.width, height: n.height });
+  for (const e of edges) g.setEdge(e.source, e.target);
+  dagre.layout(g);
+  const pos = new Map<string, { x: number; y: number }>();
+  for (const n of nodes) {
+    const p = g.node(n.id);
+    if (p) pos.set(n.id, { x: p.x - n.width / 2, y: p.y - n.height / 2 });
+  }
+  return pos;
 }
