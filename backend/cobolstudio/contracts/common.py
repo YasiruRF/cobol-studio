@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACTS_VERSION = "0.3.0"
+CONTRACTS_VERSION = "0.4.0"
 
 DecimalStr = str
 """A decimal number as text, e.g. "-1234.50". Parse with decimal.Decimal."""
@@ -35,7 +35,7 @@ class SrcLoc(Strict):
 
 
 Usage = Literal["DISPLAY", "COMP", "COMP-3"]
-PicCategory = Literal["NUMERIC", "ALPHANUMERIC", "ALPHABETIC"]
+PicCategory = Literal["NUMERIC", "ALPHANUMERIC", "ALPHABETIC", "NUMERIC-EDITED"]
 
 
 class Pic(Strict):
