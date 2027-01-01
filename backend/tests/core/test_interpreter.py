@@ -232,6 +232,51 @@ def test_loancalc_matches_gnucobol_and_traces_comp3_bytes(record_hex: str, expec
     assert change.after_hex == expected_hex[-8:]
 
 
+def test_accept_preserves_trailing_cr_byte_in_comp3_record() -> None:
+    # Last field is negative COMP-3 ending in digit 0 -> final byte 0x0d ('\r').
+    program = _compile(
+        """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. CRREC.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 REC.
+    05 BAL PIC S9(3)V99 COMP-3.
+PROCEDURE DIVISION.
+    ACCEPT REC.
+    DISPLAY BAL.
+    STOP RUN.
+"""
+    )
+    record = bytes.fromhex("00100d").decode("latin-1")
+    trace = run(program, stdin=[record])
+    assert trace.outcome.status == "completed", trace.outcome
+    bal_change = next(c for e in trace.events for c in e.changes if c.name == "BAL")
+    assert bal_change.after_hex == "00100d"
+
+
+def test_decimal_overflow_reports_size_error_instead_of_crashing() -> None:
+    program = _compile(
+        """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. OVFL.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 X PIC 9(4) VALUE 0.
+PROCEDURE DIVISION.
+    COMPUTE X = 9 ** 2000000
+        ON SIZE ERROR DISPLAY "SIZE"
+    END-COMPUTE.
+    STOP RUN.
+"""
+    )
+    trace = run(program)
+    assert trace.outcome.status == "completed", trace.outcome
+    assert "SIZE" in trace.outcome.stdout
+
+
 def test_para_end_event_names_the_paragraph_that_ended() -> None:
     program = _compile(
         """       IDENTIFICATION DIVISION.

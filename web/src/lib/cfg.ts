@@ -28,11 +28,12 @@ function fmtExpr(node: unknown, fieldName: Map<string, string>, depth = 0): stri
   if (o.kind === "ref" && typeof o.field === "string") return fieldName.get(o.field) ?? o.field;
   if (o.kind === "lit" && o.value && typeof o.value === "object") {
     const v = o.value as Record<string, unknown>;
+    const prefix = v.all ? "ALL " : "";
     if (v.kind === "num" && typeof v.value === "string") return v.value;
-    if (v.kind === "str" && typeof v.value === "string") return `"${v.value}"`;
-    if (v.kind === "fig" && typeof v.value === "string") return v.value;
+    if (v.kind === "str" && typeof v.value === "string") return `${prefix}"${v.value}"`;
+    if (v.kind === "fig" && typeof v.value === "string") return `${prefix}${v.value}`;
   }
-  if (o.kind === "neg") return `-${fmtExpr(o.expr, fieldName, depth + 1)}`;
+  if (o.kind === "neg") return `-${fmtExpr(o.operand, fieldName, depth + 1)}`;
   if (o.kind === "bin" && typeof o.op === "string") {
     return `${fmtExpr(o.left, fieldName, depth + 1)} ${o.op} ${fmtExpr(o.right, fieldName, depth + 1)}`;
   }
@@ -46,9 +47,15 @@ function fmtCond(node: unknown, fieldName: Map<string, string>, condName: Map<st
   if (o.kind === "cmp" && typeof o.op === "string") {
     return `${fmtExpr(o.left, fieldName)} ${o.op} ${fmtExpr(o.right, fieldName)}`;
   }
-  if (o.kind === "not") return `NOT ${fmtCond(o.cond, fieldName, condName)}`;
+  if (o.kind === "class" && typeof o.test === "string") {
+    return `${fmtExpr(o.operand, fieldName)} IS ${o.test}`;
+  }
+  if (o.kind === "not") return `NOT ${fmtCond(o.operand, fieldName, condName)}`;
   if (o.kind === "size_error") return "SIZE ERROR";
-  if (o.kind === "logic" && typeof o.op === "string") return o.op;
+  if ((o.kind === "and" || o.kind === "or") && Array.isArray(o.operands)) {
+    const op = o.kind.toUpperCase();
+    return o.operands.map((c) => fmtCond(c, fieldName, condName)).join(` ${op} `);
+  }
   return "condition";
 }
 
@@ -63,7 +70,7 @@ function summarizeBlock(b: BasicBlock, fieldName: Map<string, string>, condName:
       const verb = ins.verb && ins.verb !== "COMPUTE" ? `${ins.verb} ` : "";
       out.push(`${verb}${target}`);
     } else if (ins.op === "PERFORM_CALL") {
-      out.push(`PERFORM ${ins.para}`);
+      out.push(ins.thru ? `PERFORM ${ins.para} THRU ${ins.thru}` : `PERFORM ${ins.para}`);
     } else if (ins.op === "DISPLAY") {
       out.push("DISPLAY");
     } else if (ins.op === "ACCEPT") {
@@ -72,12 +79,19 @@ function summarizeBlock(b: BasicBlock, fieldName: Map<string, string>, condName:
       out.push(`SET ${condName.get(ins.condition) ?? ins.condition}`);
     } else if (ins.op === "INITIALIZE") {
       out.push("INITIALIZE");
+    } else if (ins.op === "STRING") {
+      out.push(`STRING → ${fieldName.get(ins.into.field) ?? ins.into.field}`);
+    } else if (ins.op === "INSPECT") {
+      out.push(`INSPECT ${fieldName.get(ins.target.field) ?? ins.target.field}`);
+    } else if (ins.op === "UNSTRING") {
+      const target = ins.targets.map((t) => fieldName.get(t.field) ?? t.field).join(", ");
+      out.push(`UNSTRING → ${target}`);
     }
   }
   if (b.terminator.op === "BRANCH") {
     out.push(`IF ${fmtCond(b.terminator.cond, fieldName, condName)}`);
   } else if (b.terminator.op === "STOP") {
-    out.push("STOP RUN");
+    out.push(b.terminator.kind ?? "STOP RUN");
   }
   if (out.length === 0) out.push(String(b.terminator.op));
   return out;
@@ -140,20 +154,44 @@ export interface FieldFlow {
   writes: string[];
 }
 
-const WRITE_KEYS = new Set(["targets", "target", "remainder"]);
+const WRITE_KEYS = new Set(["targets", "target", "remainder", "into", "tally_counter", "tallying", "pointer"]);
+const READ_WRITE_KEYS = new Set(["pointer", "tally_counter", "tallying"]);
 
-/** Which paragraphs read and write each field. Refs under targets/target/remainder count as writes. */
+/** Which paragraphs read and write each field. Subscripts/refmod always count as reads. */
 export function dataFlow(program: Program): FieldFlow[] {
   const condField = new Map((program.conditions ?? []).map((c) => [c.id, c.field]));
   const flow = new Map(program.fields.map((f) => [f.id, { reads: new Set<string>(), writes: new Set<string>() }]));
-  const walk = (node: unknown, para: string, writing: boolean) => {
-    if (Array.isArray(node)) return node.forEach((n) => walk(n, para, writing));
+  const walk = (node: unknown, para: string, writing: boolean, alsoRead = false) => {
+    if (Array.isArray(node)) return node.forEach((n) => walk(n, para, writing, alsoRead));
     if (!node || typeof node !== "object") return;
     const o = node as Record<string, unknown>;
-    if (o.kind === "ref" && typeof o.field === "string") flow.get(o.field)?.[writing ? "writes" : "reads"].add(para);
+    if (o.kind === "ref" && typeof o.field === "string") {
+      const entry = flow.get(o.field);
+      if (entry) {
+        entry[writing ? "writes" : "reads"].add(para);
+        if (alsoRead) entry.reads.add(para);
+      }
+      if (o.subscripts) walk(o.subscripts, para, false, false);
+      if (o.refmod) walk(o.refmod, para, false, false);
+      return;
+    }
     if (o.kind === "cond88" && typeof o.condition === "string") flow.get(condField.get(o.condition) ?? "")?.reads.add(para);
     if (o.op === "SET_TRUE" && typeof o.condition === "string") flow.get(condField.get(o.condition) ?? "")?.writes.add(para);
-    for (const [k, v] of Object.entries(o)) if (k !== "src") walk(v, para, writing || WRITE_KEYS.has(k));
+    const isInspect = o.op === "INSPECT";
+    const isInspectReadOnly = isInspect && !o.replace_mode;
+    const isMutatingCompute = o.op === "COMPUTE" && typeof o.verb === "string" && o.verb !== "COMPUTE";
+    for (const [k, v] of Object.entries(o)) {
+      if (k === "src") continue;
+      if (k === "target" && isInspect) {
+        walk(v, para, !isInspectReadOnly, true);
+        continue;
+      }
+      if (k === "targets" && isMutatingCompute) {
+        walk(v, para, true, true);
+        continue;
+      }
+      walk(v, para, writing || WRITE_KEYS.has(k), alsoRead || READ_WRITE_KEYS.has(k));
+    }
   };
   for (const p of program.paragraphs) for (const b of p.blocks) walk([b.instrs, b.terminator], p.name, false);
   return program.fields

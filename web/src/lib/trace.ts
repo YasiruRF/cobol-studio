@@ -15,21 +15,35 @@ export interface FieldState {
 export function callStack(events: TraceEvent[], step: number): string[] {
   const current = events[step];
   if (!current) return [];
-  const stack = [current.para];
-  let depth = current.call_depth ?? 0;
-  for (let i = step - 1; i >= 0 && depth > 0; i--) {
-    const d = events[i].call_depth ?? 0;
-    if (d < depth) {
-      stack.unshift(events[i].para);
-      depth = d;
+  // Track PERFORM callers forward so live traces (push-before-PERFORM_CALL, pop-before-PARA_END)
+  // never attribute a subsequent PERFORM to the previous sibling paragraph's PARA_END event.
+  const callers: string[] = [];
+  for (let i = 0; i < step; i++) {
+    const ev = events[i];
+    const next = events[i + 1];
+    const curDepth = ev.call_depth ?? 0;
+    const nextDepth = next.call_depth ?? 0;
+    if (ev.op === "PERFORM_CALL" && (nextDepth > curDepth || (nextDepth === curDepth && next.para !== ev.para))) {
+      callers.push(ev.para);
+    } else if (ev.op === "PARA_END" && nextDepth < callers.length) {
+      callers.length = Math.max(nextDepth, 0);
+    } else if (nextDepth < callers.length) {
+      callers.length = Math.max(nextDepth, 0);
     }
   }
-  return stack;
+  return [...callers, current.para];
 }
 
 /** Next step at the same or a shallower call depth, so a PERFORM runs as one step. */
 export function stepOverTarget(events: TraceEvent[], step: number): number {
-  const depth = events[step]?.call_depth ?? 0;
+  const current = events[step];
+  if (!current) return 0;
+  let depth = current.call_depth ?? 0;
+  // Live interpreter pushes the PERFORM frame before emitting PERFORM_CALL, so the callee runs at `depth`.
+  if (current.op === "PERFORM_CALL" && step + 1 < events.length) {
+    const next = events[step + 1];
+    if ((next.call_depth ?? 0) === depth && next.para !== current.para) depth = Math.max(depth - 1, 0);
+  }
   for (let i = step + 1; i < events.length; i++) if ((events[i].call_depth ?? 0) <= depth) return i;
   return Math.max(events.length - 1, 0);
 }
@@ -65,7 +79,11 @@ function withScale(digits: string, scale: number, negative: boolean): string {
   return negative ? `-${text}` : text;
 }
 
-/** COMP-3 and unsigned DISPLAY numerics, plus plain text. Anything else stays undecoded (null). */
+const GNU_NEG = "pqrstuvwxy";
+const IBM_POS = "{ABCDEFGHI";
+const IBM_NEG = "}JKLMNOPQR";
+
+/** COMP-3 and DISPLAY numerics (incl. GnuCOBOL/IBM trailing sign), plus plain text. */
 export function decode(field: DataItem, hex: string): string | null {
   const pic = field.pic;
   if (!pic) return null;
@@ -79,5 +97,14 @@ export function decode(field: DataItem, hex: string): string | null {
   if ((field.usage ?? "DISPLAY") !== "DISPLAY") return null;
   const text = (hex.match(/../g) ?? []).map((b) => String.fromCharCode(parseInt(b, 16))).join("");
   if (pic.category !== "NUMERIC") return /^[\x20-\x7e]*$/.test(text) ? text : null;
-  return !pic.signed && /^\d+$/.test(text) ? withScale(text, scale, false) : null;
+  if (/^\d+$/.test(text)) return withScale(text, scale, false);
+  if (!pic.signed || text.length === 0) return null;
+  const last = text.at(-1)!;
+  const head = text.slice(0, -1);
+  if (!/^\d*$/.test(head)) return null;
+  const negIdx = GNU_NEG.indexOf(last) >= 0 ? GNU_NEG.indexOf(last) : IBM_NEG.indexOf(last);
+  if (negIdx >= 0) return withScale(head + negIdx, scale, true);
+  const posIdx = IBM_POS.indexOf(last);
+  if (posIdx >= 0) return withScale(head + posIdx, scale, false);
+  return null;
 }
