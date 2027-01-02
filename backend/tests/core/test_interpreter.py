@@ -364,3 +364,24 @@ def test_storage_size_limit_returns_runtime_error_without_allocating() -> None:
     assert trace.outcome.error.code == "CS7002"
     assert trace.outcome.steps == 0
     Trace.model_validate_json(trace.model_dump_json())
+
+
+def test_lowered_storage_with_perform_times_counter_fails_compile() -> None:
+    source = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. BIGLOOP.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 BIG PIC X(65535) OCCURS 16.
+       01 TAIL PIC X(16).
+       PROCEDURE DIVISION.
+       MAIN.
+           PERFORM 1 TIMES
+               CONTINUE
+           END-PERFORM
+           STOP RUN.
+"""
+    result = compile_bundle(SourceBundle(files={"BIGLOOP.cbl": source}, main="BIGLOOP.cbl"))
+
+    assert not result.ok
+    assert result.program is None
+    assert any(d.code == "CS9001" and str(MAX_STORAGE_BYTES) in d.message for d in result.diagnostics)
