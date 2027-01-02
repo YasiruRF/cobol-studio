@@ -16,11 +16,11 @@ export function StatusBar() {
       className="flex h-6 shrink-0 items-center gap-4 border-t border-line bg-surface px-3 text-2xs text-fg-muted tabular-nums"
     >
       <span className="font-mono text-fg">{sample?.source.main ?? "No program"}</span>
-      <span>
+      <span className="max-md:hidden">
         {trace.program_id} · {trace.executor} · {trace.outcome.status}
         {origin.run === "example" && " (example)"}
       </span>
-      <span>
+      <span className="max-md:hidden">
         Step {events ? step + 1 : 0} / {events}
       </span>
 

@@ -94,6 +94,8 @@ function useStudioState(samples: Sample[]) {
 
   const sample = samples.find((s) => s.id === sampleId) ?? null;
   const source = sample && { ...sample.source, files: { ...sample.source.files, ...edits } };
+  /** The editor differs from the sample file. EDGECASE only runs the sample file, never the edits. */
+  const edited = !!sample && Object.entries(edits).some(([file, text]) => sample.source.files[file] !== text);
   const lastStep = Math.max((trace.events?.length ?? 0) - 1, 0);
   const clampStep = (s: number) => Math.min(Math.max(s, 0), lastStep);
 
@@ -130,7 +132,7 @@ function useStudioState(samples: Sample[]) {
         setRawStep(0);
       } else if (sample.edgecase) {
         const { matched, total } = (await fetchEdgecase(gen, sample.edgecase)).summary;
-        notify(`EDGECASE: ${matched} of ${total} cases match.`, matched === total ? "info" : "warn");
+        notify(`EDGECASE: ${matched} of ${total} cases match.${edited ? " Your COBOL edits were not tested." : ""}`, matched === total ? "info" : "warn");
       }
       setOrigin((o) => ({ ...o, [action]: "live" }));
     } catch (err) {
@@ -212,8 +214,10 @@ function useStudioState(samples: Sample[]) {
       }
       const gen = generation.current;
       try {
-        await compileFor(gen);
-        const res = fresh(gen, await api.edgecaseCaseTrace({ source, mapping: sample.edgecase.mapping, inputs: testCase.inputs }));
+        if (!edited) await compileFor(gen);
+        // The run tested the sample file, so trace that one: edits would show a different calculation.
+        const res = fresh(gen, await api.edgecaseCaseTrace({ source: sample.source, mapping: sample.edgecase.mapping, inputs: testCase.inputs }));
+        if (edited) setDirty(true); // the backend now holds the sample file, not the edits
         setTrace(res.trace);
         setOrigin((o) => ({ ...o, run: "live" }));
         const events = res.trace.events ?? [];
@@ -247,6 +251,13 @@ function useStudioState(samples: Sample[]) {
     return compiled.program?.program_id ?? source.main.replace(/\.[^.]+$/, "").toUpperCase();
   }
 
+  /** Make the backend hold the sample file, which is what EDGECASE ran, instead of the edited text. */
+  async function compileOriginal(gen: number, original: Sample): Promise<string> {
+    const { program } = fresh(gen, await api.compile({ source: original.source }));
+    setDirty(true); // so the next action that needs the edits compiles them again
+    return program?.program_id ?? original.source.main.replace(/\.[^.]+$/, "").toUpperCase();
+  }
+
   /** Ask Gemini to explain one discrepancy of the live run. The verdict itself never comes from AI. */
   async function explain(d: Discrepancy) {
     if (!sample || explaining) return;
@@ -254,7 +265,7 @@ function useStudioState(samples: Sample[]) {
     const gen = generation.current;
     setExplaining(d.id);
     try {
-      const programId = await compileFor(gen);
+      const programId = edited ? await compileOriginal(gen, sample) : await compileFor(gen);
       const request = { target_kind: "discrepancy" as const, target_id: d.id, program_id: programId, run_id: edgecaseRun.run_id };
       setExplanation(fresh(gen, await api.explain(request)));
     } catch (err) {
@@ -316,6 +327,7 @@ function useStudioState(samples: Sample[]) {
     source,
     setFileText,
     dirty,
+    edited,
     selectSample,
     compileResult,
     trace,

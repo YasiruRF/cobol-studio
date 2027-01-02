@@ -168,7 +168,7 @@ def test_symlink_under_samples_pointing_outside_is_refused(tmp_path, monkeypatch
 
 def test_custom_case_runs_single_manual_input(setup):
     client, _, space = setup
-    inputs = {"balance": "27375.00", "rate": "7.25", "days_overdue": "0"}
+    inputs = {"balance": "27375.00", "rate": "7.25", "days_late": "0"}
     res = client.post(
         "/api/edgecase/custom",
         json={**body(command(FIXED), command(BUGGY)), "inputs": inputs},
@@ -227,3 +227,34 @@ def test_case_trace_preserves_high_bit_comp3_bytes(setup):
     assert res.status_code == 200, res.text
     trace = res.json()["trace"]
     assert trace["outcome"]["status"] == "completed", trace["outcome"]
+
+
+GOOD_INPUTS = {"balance": "1000.00", "rate": "0.015", "days_late": "45"}
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"balance": "abc"}, "balance must be a number, but got 'abc'"),
+        ({"balance": ""}, "balance must be a number, but it is blank"),
+        ({"balance": "NaN"}, "balance must be a number, but got 'NaN'"),
+        ({"balance": "1e999999999"}, "balance must be a number, but got '1e999999999'"),
+        ({"balance": None}, "balance is missing"),
+    ],
+)
+def test_custom_case_rejects_unusable_input(setup, change, message):
+    client, _, _ = setup
+    payload = {**body(command(FIXED), command(BUGGY)), "inputs": {**GOOD_INPUTS, **change}}
+    res = client.post("/api/edgecase/custom", json=payload)
+    assert res.status_code == 422, res.text
+    assert res.json()["code"] == "INVALID_CASE_INPUT"
+    assert res.json()["message"] == message
+
+
+@pytest.mark.parametrize("value", ["1000", "-5.25", "+10", ".5", " 7 "])
+def test_custom_case_accepts_plain_decimals(setup, value):
+    client, _, _ = setup
+    payload = {**body(command(FIXED), command(BUGGY)), "inputs": {**GOOD_INPUTS, "balance": value}}
+    res = client.post("/api/edgecase/custom", json=payload)
+    assert res.status_code == 200, res.text
+    assert res.json()["summary"]["errored"] == 0

@@ -89,6 +89,7 @@ export function EdgecasePanel() {
     origin,
     busy,
     sample,
+    edited,
     suite,
     suiteCheck,
     saveRegression,
@@ -123,6 +124,12 @@ export function EdgecasePanel() {
 
   return (
     <Panel title="EDGECASE" hint="Does the Python rewrite match the COBOL?" badge={<OriginBadge live={origin.edgecase === "live"} />}>
+      {edited && sample?.edgecase && (
+        <p role="note" className="mb-2 rounded border border-warn/40 bg-warn/10 px-2 py-1.5 text-xs text-warn">
+          You edited the COBOL. EDGECASE still tests the original {sample.source.main}, so these results don&apos;t cover your
+          changes. Use Run to try them.
+        </p>
+      )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
         {stats.map((s) => (
           <div key={s.label} className="rounded bg-surface-raised px-2 py-1.5">
