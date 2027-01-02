@@ -2,8 +2,10 @@
 // Owner: Member 3. Endpoints are listed in backend/cobolstudio/contracts/api.py.
 import type {
   ApiError,
+  CaseTraceRequest,
   CompileRequest,
   CompileResult,
+  CustomEdgecaseRequest,
   EdgecaseRun,
   EdgecaseRunRequest,
   ExplainRequest,
@@ -11,24 +13,13 @@ import type {
   Health,
   LayoutRequest,
   LayoutResponse,
-  Mapping,
   RuleCatalogue,
   RulesRequest,
   RunRequest,
   RunResponse,
-  SourceBundle,
 } from "@/types/contracts";
 
-export interface CaseTraceRequest {
-  source: SourceBundle;
-  mapping: Mapping;
-  inputs: Record<string, string | null>;
-  step_limit?: number;
-}
-
-export interface CustomEdgecaseRequest extends EdgecaseRunRequest {
-  inputs: Record<string, string | null>;
-}
+export type { CaseTraceRequest, CustomEdgecaseRequest };
 
 export class ApiCallError extends Error {
   constructor(

@@ -26,20 +26,22 @@ const SPEEDS = [
 ] as const;
 
 export function SimulatorPanel() {
-  const { trace, step, setStep, stepBy, origin, compileResult, runAction, busy, setFocus, customStdin, setCustomStdin } = useStudio();
+  const { trace, traceProgram, step, setStep, stepBy, origin, runAction, busy, setFocus, customStdin, setCustomStdin } = useStudio();
   const [pinned, setPinned] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [playingTrace, setPlayingTrace] = useState<typeof trace | null>(null);
+  const playing = playingTrace === trace;
+  const setPlaying = (on: boolean) => setPlayingTrace(on ? trace : null);
   const [speedIdx, setSpeedIdx] = useState(0);
   const events = trace.events ?? [];
   const event = events[step];
   const last = Math.max(events.length - 1, 0);
 
-  // Auto-step replay timer; stops automatically at the end of the trace.
+  // Auto-step replay timer; stops automatically at the end of the trace or when `trace` changes.
   useEffect(() => {
     if (!playing) return;
     const timer = window.setTimeout(() => {
       if (step >= last) {
-        setPlaying(false);
+        setPlayingTrace(null);
       } else {
         stepBy(1);
       }
@@ -47,8 +49,8 @@ export function SimulatorPanel() {
     return () => window.clearTimeout(timer);
   }, [playing, step, last, speedIdx, stepBy]);
 
-  // The example trace belongs to the example program; a live trace to whatever was compiled last.
-  const fields = (origin.run === "live" ? compileResult.program?.fields : fixtures.program.fields) ?? [];
+  // The example trace belongs to the example program; a live trace to the program compiled for it.
+  const fields = (origin.run === "live" ? traceProgram?.fields : fixtures.program.fields) ?? [];
   const storage = storageAt(trace, fields, step);
   const stack = callStack(events, step);
   const changes = event?.changes ?? [];
@@ -67,7 +69,7 @@ export function SimulatorPanel() {
       icon: playing ? "pause" : "play",
       onClick: () => {
         if (!playing && step >= last && last > 0) setStep(0);
-        setPlaying((p) => !p);
+        setPlaying(!playing);
       },
       disabled: events.length < 2,
     },

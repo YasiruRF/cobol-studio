@@ -12,6 +12,7 @@ import type {
   Discrepancy,
   EdgecaseRun,
   Explanation,
+  Program,
   RegressionSuite,
   RuleCatalogue,
   SrcLoc,
@@ -60,6 +61,8 @@ function useStudioState(samples: Sample[]) {
   const [dirty, setDirty] = useState(false);
   const [compileResult, setCompileResult] = useState(EXAMPLE_COMPILE);
   const [trace, setTrace] = useState<Trace>(fixtures.trace);
+  /** Program IR matching `trace` (may differ from `compileResult.program` after an edited EDGECASE drill-down). */
+  const [traceProgram, setTraceProgram] = useState<Program | null>(fixtures.program);
   const [edgecaseRun, setEdgecaseRun] = useState<EdgecaseRun>(fixtures.edgecaseRun);
   const [explanation, setExplanation] = useState<Explanation | null>(fixtures.explanation);
   /** Discrepancy id being explained by Gemini. */
@@ -125,10 +128,17 @@ function useStudioState(samples: Sample[]) {
         if (editRev.current === rev) setDirty(false);
       } else if (action === "run") {
         const stdinLines = customStdin === "" ? [] : customStdin.split("\n");
-        if (origin.compile !== "live" || dirty || !compileResult.ok) {
-          await compileFor(gen);
+        if (origin.compile === "live" && !dirty && !compileResult.ok) {
+          notify("Fix the compile errors before running.", "warn");
+          return;
+        }
+        const compiled = origin.compile !== "live" || dirty ? await compileFor(gen) : compileResult;
+        if (!compiled.ok || !compiled.program) {
+          notify("Fix the compile errors before running.", "warn");
+          return;
         }
         setTrace(fresh(gen, await api.run({ source, stdin: stdinLines })).trace);
+        setTraceProgram(compiled.program);
         setRawStep(0);
       } else if (sample.edgecase) {
         const { matched, total } = (await fetchEdgecase(gen, sample.edgecase)).summary;
@@ -136,6 +146,10 @@ function useStudioState(samples: Sample[]) {
       }
       setOrigin((o) => ({ ...o, [action]: "live" }));
     } catch (err) {
+      if (action === "run" && err instanceof ApiCallError && err.body?.code === "COMPILE_FAILED") {
+        setCompileResult({ ok: false, program: null, diagnostics: err.body.diagnostics ?? [] });
+        setOrigin((o) => ({ ...o, compile: "live" }));
+      }
       if (!(err instanceof StaleResponse)) notify(...describeFailure(ACTION_LABEL[action], err));
     } finally {
       if (generation.current === gen) setBusy(null);
@@ -195,7 +209,10 @@ function useStudioState(samples: Sample[]) {
       setSelected(run.results[0]?.discrepancies?.[0]?.id ?? null);
       setOrigin((o) => ({ ...o, edgecase: "live" }));
       const { matched, total } = run.summary;
-      notify(`Custom case: ${matched} of ${total} match.`, matched === total ? "info" : "warn");
+      notify(
+        `Custom case: ${matched} of ${total} match.${edited ? " Your COBOL edits were not tested." : ""}`,
+        matched === total ? "info" : "warn",
+      );
     } catch (err) {
       if (!(err instanceof StaleResponse)) notify(...describeFailure("Custom test case", err));
     } finally {
@@ -214,11 +231,12 @@ function useStudioState(samples: Sample[]) {
       }
       const gen = generation.current;
       try {
-        if (!edited) await compileFor(gen);
+        const traced = edited ? await compileOriginal(gen, sample) : await compileFor(gen);
         // The run tested the sample file, so trace that one: edits would show a different calculation.
         const res = fresh(gen, await api.edgecaseCaseTrace({ source: sample.source, mapping: sample.edgecase.mapping, inputs: testCase.inputs }));
         if (edited) setDirty(true); // the backend now holds the sample file, not the edits
         setTrace(res.trace);
+        setTraceProgram(traced.program ?? null);
         setOrigin((o) => ({ ...o, run: "live" }));
         const events = res.trace.events ?? [];
         const last = events.findLastIndex((e) => (e.changes ?? []).some((c) => leaf && (c.name === leaf || c.name.endsWith(`-${leaf}`))));
@@ -230,14 +248,19 @@ function useStudioState(samples: Sample[]) {
       return;
     }
     setTrace(fixtures.trace);
+    setTraceProgram(fixtures.program);
     setOrigin((o) => ({ ...o, run: "example" }));
     const events = fixtures.trace.events ?? [];
     const last = events.findLastIndex((e) => (e.changes ?? []).some((c) => leaf && (c.name === leaf || c.name.endsWith(`-${leaf}`))));
     setRawStep(Math.max(last, 0));
   }
 
+  /** A failed compile is registered under the main file's stem (backend routes_core.compile_source). */
+  const programIdOf = (compiled: CompileResult, main: string) =>
+    compiled.program?.program_id ?? main.replace(/\.[^.]+$/, "").toUpperCase();
+
   /** The AI routes ground themselves in the compiled program, so make sure the backend has seen it. */
-  async function compileFor(gen: number): Promise<string> {
+  async function compileFor(gen: number): Promise<CompileResult> {
     if (!source) throw new Error("no sample selected");
     let compiled = compileResult;
     if (origin.compile !== "live" || dirty) {
@@ -247,25 +270,25 @@ function useStudioState(samples: Sample[]) {
       if (editRev.current === rev) setDirty(false);
       setOrigin((o) => ({ ...o, compile: "live" }));
     }
-    // A failed compile is registered under the main file's stem (backend routes_core.compile_source).
-    return compiled.program?.program_id ?? source.main.replace(/\.[^.]+$/, "").toUpperCase();
+    return compiled;
   }
 
   /** Make the backend hold the sample file, which is what EDGECASE ran, instead of the edited text. */
-  async function compileOriginal(gen: number, original: Sample): Promise<string> {
-    const { program } = fresh(gen, await api.compile({ source: original.source }));
+  async function compileOriginal(gen: number, original: Sample): Promise<CompileResult> {
+    const compiled = fresh(gen, await api.compile({ source: original.source }));
     setDirty(true); // so the next action that needs the edits compiles them again
-    return program?.program_id ?? original.source.main.replace(/\.[^.]+$/, "").toUpperCase();
+    return compiled;
   }
 
   /** Ask Gemini to explain one discrepancy of the live run. The verdict itself never comes from AI. */
   async function explain(d: Discrepancy) {
-    if (!sample || explaining) return;
+    if (!sample || !source || explaining) return;
     if (origin.edgecase !== "live") return notify("Run EDGECASE first to explain a live discrepancy.", "warn");
     const gen = generation.current;
     setExplaining(d.id);
     try {
-      const programId = edited ? await compileOriginal(gen, sample) : await compileFor(gen);
+      const compiled = edited ? await compileOriginal(gen, sample) : await compileFor(gen);
+      const programId = programIdOf(compiled, edited ? sample.source.main : source.main);
       const request = { target_kind: "discrepancy" as const, target_id: d.id, program_id: programId, run_id: edgecaseRun.run_id };
       setExplanation(fresh(gen, await api.explain(request)));
     } catch (err) {
@@ -277,13 +300,13 @@ function useStudioState(samples: Sample[]) {
 
   /** Ask Gemini what a compiler diagnostic means and how to fix it (target id CODE:line). */
   async function explainDiagnostic(d: Diagnostic) {
-    if (!sample || explaining) return;
+    if (!sample || !source || explaining) return;
     if (origin.compile !== "live") return notify("Compile first to explain a live diagnostic.", "warn");
     const id = d.src ? `${d.code}:${d.src.line}` : d.code;
     const gen = generation.current;
     setExplaining(id);
     try {
-      const programId = await compileFor(gen);
+      const programId = programIdOf(await compileFor(gen), source.main);
       setExplanation(fresh(gen, await api.explain({ target_kind: "diagnostic", target_id: id, program_id: programId })));
     } catch (err) {
       if (!(err instanceof StaleResponse)) notify(...describeFailure("Gemini explanation", err));
@@ -309,6 +332,7 @@ function useStudioState(samples: Sample[]) {
     setDirty(false);
     setCompileResult(EXAMPLE_COMPILE);
     setTrace(fixtures.trace);
+    setTraceProgram(fixtures.program);
     setEdgecaseRun(fixtures.edgecaseRun);
     setExplanation(fixtures.explanation);
     setSuite(null);
@@ -331,6 +355,7 @@ function useStudioState(samples: Sample[]) {
     selectSample,
     compileResult,
     trace,
+    traceProgram,
     edgecaseRun,
     explanation,
     explain,
@@ -347,7 +372,10 @@ function useStudioState(samples: Sample[]) {
     setCustomStdin,
     selected,
     drillDown,
-    ensureCompiled: () => compileFor(generation.current),
+    ensureCompiled: async () => {
+      if (!source) throw new Error("no sample selected");
+      return programIdOf(await compileFor(generation.current), source.main);
+    },
     origin,
     step,
     setStep: (s: number) => setRawStep(clampStep(s)),
