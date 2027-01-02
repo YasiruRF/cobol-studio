@@ -478,6 +478,43 @@
       "title": "CaseResult",
       "type": "object"
     },
+    "CaseTraceRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceBundle"
+        },
+        "step_limit": {
+          "default": 100000,
+          "maximum": 5000000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source",
+        "mapping",
+        "inputs"
+      ],
+      "title": "CaseTraceRequest",
+      "type": "object"
+    },
     "Citation": {
       "additionalProperties": false,
       "properties": {
@@ -975,6 +1012,55 @@
       "title": "Condition88",
       "type": "object"
     },
+    "CustomEdgecaseRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/AdapterSpec"
+        },
+        "include_ai_cases": {
+          "default": false,
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "mapping": {
+          "$ref": "#/$defs/Mapping"
+        },
+        "max_cases": {
+          "default": 500,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "reference": {
+          "$ref": "#/$defs/AdapterSpec"
+        },
+        "seed": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reference",
+        "candidate",
+        "mapping",
+        "inputs"
+      ],
+      "title": "CustomEdgecaseRequest",
+      "type": "object"
+    },
     "DataItem": {
       "additionalProperties": false,
       "description": "One entry in DATA DIVISION. Group items have pic=None and children.",
@@ -1316,7 +1402,7 @@
           "type": "string"
         },
         "run_version": {
-          "default": "0.6.0",
+          "default": "0.7.0",
           "type": "string"
         },
         "summary": {
@@ -2208,7 +2294,7 @@
           "$ref": "#/$defs/RecordLayout"
         },
         "mapping_version": {
-          "default": "0.6.0",
+          "default": "0.7.0",
           "type": "string"
         },
         "output_layout": {
@@ -2539,7 +2625,7 @@
           "type": "array"
         },
         "ir_version": {
-          "default": "0.6.0",
+          "default": "0.7.0",
           "type": "string"
         },
         "paragraphs": {
@@ -2585,7 +2671,7 @@
           "type": "array"
         },
         "layout_version": {
-          "default": "0.6.0",
+          "default": "0.7.0",
           "type": "string"
         },
         "length": {
@@ -2772,7 +2858,7 @@
           "type": "string"
         },
         "suite_version": {
-          "default": "0.6.0",
+          "default": "0.7.0",
           "type": "string"
         }
       },
@@ -3370,7 +3456,7 @@
           "type": "string"
         },
         "trace_version": {
-          "default": "0.6.0",
+          "default": "0.7.0",
           "type": "string"
         }
       },
@@ -3582,5 +3668,5 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "COBOL Studio contracts v0.6.0"
+  "title": "COBOL Studio contracts v0.7.0"
 }

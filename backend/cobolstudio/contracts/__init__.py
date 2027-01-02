@@ -26,6 +26,8 @@ ROOT_MODELS = [
     api.LayoutRequest,
     api.LayoutResponse,
     api.EdgecaseRunRequest,
+    api.CaseTraceRequest,
+    api.CustomEdgecaseRequest,
     api.RulesRequest,
     api.ApiError,
     api.Health,
