@@ -258,3 +258,21 @@ def test_custom_case_accepts_plain_decimals(setup, value):
     res = client.post("/api/edgecase/custom", json=payload)
     assert res.status_code == 200, res.text
     assert res.json()["summary"]["errored"] == 0
+
+
+def test_case_trace_refuses_step_limit_above_server_maximum(setup):
+    client, _, _ = setup
+    loan_dir = ROOT / "samples" / "loancalc"
+    loan_src = (loan_dir / "LOANCALC.cbl").read_text()
+    loan_mapping = json.loads((loan_dir / "mapping.json").read_text())
+    res = client.post(
+        "/api/edgecase/case-trace",
+        json={
+            "source": {"main": "LOANCALC.cbl", "files": {"LOANCALC.cbl": loan_src}},
+            "mapping": loan_mapping,
+            "inputs": GOOD_INPUTS,
+            "step_limit": routes_core.MAX_RUN_STEPS + 1,
+        },
+    )
+    assert res.status_code == 422, res.text
+    assert res.json()["code"] == "STEP_LIMIT_TOO_HIGH"

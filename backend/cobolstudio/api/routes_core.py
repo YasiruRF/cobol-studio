@@ -16,7 +16,6 @@ import uuid
 from pathlib import PurePosixPath
 
 from fastapi import APIRouter
-from pydantic import Field
 
 from cobolstudio.ai.cache import ResponseCache
 from cobolstudio.ai.code_analyst import CacheMissError
@@ -26,7 +25,9 @@ from cobolstudio.ai.llm import AiOutputError, AiUpstreamError
 from cobolstudio.ai.ratelimit import AiRateLimitedError
 from cobolstudio.ai.tools import GroundingContext, ToolError
 from cobolstudio.contracts.api import (
+    CaseTraceRequest,
     CompileRequest,
+    CustomEdgecaseRequest,
     EdgecaseRunRequest,
     LayoutRequest,
     LayoutResponse,
@@ -34,8 +35,8 @@ from cobolstudio.contracts.api import (
     RunResponse,
     SourceBundle,
 )
-from cobolstudio.contracts.common import Diagnostic, Strict
-from cobolstudio.contracts.edgecase import EdgecaseRun, Mapping, TestCase
+from cobolstudio.contracts.common import Diagnostic
+from cobolstudio.contracts.edgecase import EdgecaseRun, TestCase
 from cobolstudio.contracts.ir import CompileResult
 from cobolstudio.core.compiler import compile_bundle, record_layouts
 from cobolstudio.core.interpreter import run as interpret
@@ -191,20 +192,12 @@ def _ai_cases(req: EdgecaseRunRequest, config: Config, client: Client) -> list[T
         return []
 
 
-class CaseTraceRequest(Strict):
-    source: SourceBundle
-    mapping: Mapping
-    inputs: dict[str, str | None]
-    step_limit: int = Field(default=100_000, ge=1, le=MAX_RUN_STEPS)
-
-
-class CustomEdgecaseRequest(EdgecaseRunRequest):
-    inputs: dict[str, str | None]
-
-
 @router.post("/edgecase/case-trace", response_model=RunResponse)
 def edgecase_case_trace(req: CaseTraceRequest, space: Space) -> RunResponse:
     """Pack one EDGECASE input into the COBOL fixed-width record and run the interpreter for its trace."""
+    if req.step_limit > MAX_RUN_STEPS:
+        message = f"step_limit {req.step_limit} is above this server's maximum of {MAX_RUN_STEPS}"
+        raise ApiException(422, "STEP_LIMIT_TOO_HIGH", message)
     result = _compile_and_register(req.source, space)
     if not result.ok or result.program is None:
         errors = sum(d.severity == "error" for d in result.diagnostics)

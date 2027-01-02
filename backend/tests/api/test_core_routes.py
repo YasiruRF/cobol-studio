@@ -10,6 +10,7 @@ from cobolstudio.api.routes_core import MAX_RUN_STEPS
 from cobolstudio.api.state import MissingContextError, Workspace
 from cobolstudio.contracts.api import ApiError, LayoutResponse, RunResponse
 from cobolstudio.contracts.ir import CompileResult
+from cobolstudio.contracts.trace import RunOutcome, Trace, TraceEvent
 
 SAMPLES = Path(__file__).resolve().parents[3] / "samples"
 
@@ -188,3 +189,35 @@ def test_sessions_do_not_share_programs(client):
     assert [p.name for p in space.scoped("b").context("SHARED").program.paragraphs] == ["PARA-B"]
     with pytest.raises(MissingContextError):
         space.scoped("c").context("SHARED")
+
+
+def _dummy_trace(count: int) -> Trace:
+    events = [TraceEvent(step=i, para="MAIN", op="MOVE") for i in range(count)]
+    return Trace(
+        program_id="T",
+        executor="interpreter",
+        granularity="instruction",
+        events=events,
+        outcome=RunOutcome(status="completed", exit_code=0, steps=count),
+    )
+
+
+def test_workspace_evicts_oldest_traces_when_event_budget_exceeded():
+    space = Workspace(max_entries=10, max_trace_events=10)
+    a = space.scoped("a")
+    b = space.scoped("b")
+    a.register_program(None, {"T.cbl": ""}, program_id="T")
+    b.register_program(None, {"T.cbl": ""}, program_id="T")
+
+    a.add_trace("t1", _dummy_trace(6))
+    b.add_trace("t2", _dummy_trace(6))
+    # Total would be 12 > 10: oldest trace (t1 from session a) is evicted.
+    with pytest.raises(MissingContextError):
+        a.context("T", trace_id="t1")
+    assert b.context("T", trace_id="t2").trace is not None
+
+    # A single trace larger than the budget is still retained so the caller can explain it.
+    a.add_trace("t3", _dummy_trace(15))
+    with pytest.raises(MissingContextError):
+        b.context("T", trace_id="t2")
+    assert a.context("T", trace_id="t3").trace is not None

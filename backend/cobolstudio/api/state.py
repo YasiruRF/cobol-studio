@@ -20,6 +20,7 @@ from cobolstudio.contracts.ir import Program
 from cobolstudio.contracts.trace import Trace
 
 MAX_ENTRIES = 64
+MAX_TRACE_EVENTS = 200_000
 
 
 class MissingContextError(LookupError):
@@ -27,8 +28,13 @@ class MissingContextError(LookupError):
 
 
 class Workspace:
-    def __init__(self, max_entries: int = MAX_ENTRIES) -> None:
+    def __init__(
+        self,
+        max_entries: int = MAX_ENTRIES,
+        max_trace_events: int = MAX_TRACE_EVENTS,
+    ) -> None:
         self._max = max_entries
+        self._max_trace_events = max_trace_events
         self._session = ""
         self._lock = Lock()
         self._programs: OrderedDict[tuple[str, str], GroundingContext] = OrderedDict()
@@ -67,6 +73,10 @@ class Workspace:
             self._traces[self._session, trace_id] = trace
             self._traces.move_to_end((self._session, trace_id))
             self._trim(self._traces)
+            total = sum(len(t.events) for t in self._traces.values())
+            while len(self._traces) > 1 and total > self._max_trace_events:
+                _, evicted = self._traces.popitem(last=False)
+                total -= len(evicted.events)
 
     def add_run(self, run: EdgecaseRun, mapping: Mapping | None = None) -> None:
         with self._lock:
