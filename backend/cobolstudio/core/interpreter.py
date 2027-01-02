@@ -302,8 +302,7 @@ class _Machine:
         return str(value)
 
     def _exec_string(self, instr: StringOp) -> None:
-        into_field = self._field(instr.into.field)
-        offset, length, _ = self._ref_location(instr.into, into_field)
+        offset, length = self._span(instr.into)
         buf = bytearray(self.storage[offset : offset + length])
         pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
         if pos < 0:
@@ -326,8 +325,7 @@ class _Machine:
             self._write_ref(instr.pointer, Decimal(pos + 1))
 
     def _exec_inspect(self, instr: InspectOp) -> None:
-        target_field = self._field(instr.target.field)
-        offset, length, _ = self._ref_location(instr.target, target_field)
+        offset, length = self._span(instr.target)
         text = self.storage[offset : offset + length].decode(_TEXT, errors="replace")
         if instr.tally_counter is not None and instr.tally_mode is not None:
             existing = int(self._read_ref(instr.tally_counter))
@@ -365,8 +363,7 @@ class _Machine:
             self.storage[offset : offset + length] = raw
 
     def _exec_unstring(self, instr: UnstringOp) -> None:
-        src_field = self._field(instr.source.field)
-        offset, length, _ = self._ref_location(instr.source, src_field)
+        offset, length = self._span(instr.source)
         text = self.storage[offset : offset + length].decode(_TEXT, errors="replace")
         pos = int(self._read_ref(instr.pointer)) - 1 if instr.pointer is not None else 0
         if pos < 0:
@@ -388,8 +385,8 @@ class _Machine:
                     best_len = len(d_str)
                     best_all = is_all
             part = text[pos:best_idx]
-            target_field = self._field(target.field)
-            value: Value = Decimal(0) if _is_numeric(target_field) and not part.strip() else part
+            numeric = target.refmod is None and _is_numeric(self._field(target.field))
+            value: Value = Decimal(0) if numeric and not part.strip() else part
             self._write_ref(target, value)
             written += 1
             if best_len == 0:
@@ -705,6 +702,14 @@ class _Machine:
             offset += (index - 1) * stride
         display_name = field.name + (f"({','.join(map(str, indices))})" if indices else "")
         return offset, field.length, display_name
+
+    def _span(self, ref: Ref) -> tuple[int, int]:
+        """Storage offset and length of ``ref``, with any reference modification applied."""
+        offset, length, _ = self._ref_location(ref, self._field(ref.field))
+        if ref.refmod is not None:
+            start, length = self._refmod(ref, length)
+            offset += start
+        return offset, length
 
     def _refmod(self, ref: Ref, length: int) -> tuple[int, int]:
         assert ref.refmod is not None

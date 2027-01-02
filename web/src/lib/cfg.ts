@@ -50,13 +50,20 @@ function fmtCond(node: unknown, fieldName: Map<string, string>, condName: Map<st
   if (o.kind === "class" && typeof o.test === "string") {
     return `${fmtExpr(o.operand, fieldName)} IS ${o.test}`;
   }
-  if (o.kind === "not") return `NOT ${fmtCond(o.operand, fieldName, condName)}`;
+  if (o.kind === "not") return `NOT ${fmtGrouped(o.operand, ["and", "or"], fieldName, condName)}`;
   if (o.kind === "size_error") return "SIZE ERROR";
   if ((o.kind === "and" || o.kind === "or") && Array.isArray(o.operands)) {
     const op = o.kind.toUpperCase();
-    return o.operands.map((c) => fmtCond(c, fieldName, condName)).join(` ${op} `);
+    const group = o.kind === "and" ? ["or"] : []; // AND binds tighter, so only an OR inside it needs parentheses
+    return o.operands.map((c) => fmtGrouped(c, group, fieldName, condName)).join(` ${op} `);
   }
   return "condition";
+}
+
+/** A nested condition, in parentheses when its kind is one of `group`. */
+function fmtGrouped(node: unknown, group: string[], fieldName: Map<string, string>, condName: Map<string, string>): string {
+  const text = fmtCond(node, fieldName, condName);
+  return group.includes(String((node as { kind?: unknown } | null)?.kind)) ? `(${text})` : text;
 }
 
 function summarizeBlock(b: BasicBlock, fieldName: Map<string, string>, condName: Map<string, string>): string[] {
@@ -179,7 +186,7 @@ export function dataFlow(program: Program): FieldFlow[] {
     if (o.op === "SET_TRUE" && typeof o.condition === "string") flow.get(condField.get(o.condition) ?? "")?.writes.add(para);
     const isInspect = o.op === "INSPECT";
     const isInspectReadOnly = isInspect && !o.replace_mode;
-    const isMutatingCompute = o.op === "COMPUTE" && typeof o.verb === "string" && o.verb !== "COMPUTE";
+    const isMutatingCompute = o.op === "COMPUTE" && typeof o.verb === "string" && o.verb !== "COMPUTE" && !o.remainder;
     for (const [k, v] of Object.entries(o)) {
       if (k === "src") continue;
       if (k === "target" && isInspect) {

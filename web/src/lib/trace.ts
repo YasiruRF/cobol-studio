@@ -23,7 +23,7 @@ export function callStack(events: TraceEvent[], step: number): string[] {
     const next = events[i + 1];
     const curDepth = ev.call_depth ?? 0;
     const nextDepth = next.call_depth ?? 0;
-    if (ev.op === "PERFORM_CALL" && (nextDepth > curDepth || (nextDepth === curDepth && next.para !== ev.para))) {
+    if (ev.op === "PERFORM_CALL" && nextDepth >= curDepth) {
       callers.push(ev.para);
     } else if (ev.op === "PARA_END" && nextDepth < callers.length) {
       callers.length = Math.max(nextDepth, 0);
@@ -42,7 +42,7 @@ export function stepOverTarget(events: TraceEvent[], step: number): number {
   // Live interpreter pushes the PERFORM frame before emitting PERFORM_CALL, so the callee runs at `depth`.
   if (current.op === "PERFORM_CALL" && step + 1 < events.length) {
     const next = events[step + 1];
-    if ((next.call_depth ?? 0) === depth && next.para !== current.para) depth = Math.max(depth - 1, 0);
+    if ((next.call_depth ?? 0) === depth) depth = Math.max(depth - 1, 0);
   }
   for (let i = step + 1; i < events.length; i++) if ((events[i].call_depth ?? 0) <= depth) return i;
   return Math.max(events.length - 1, 0);

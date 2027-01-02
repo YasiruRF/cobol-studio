@@ -572,6 +572,8 @@ class _Parser:
         targets: list[ast.Name] = []
         while _is_data_name(self.peek()) and not self.is_word("POINTER", "TALLYING"):
             targets.append(self.name())
+            if self.is_word("COUNT", "DELIMITER"):
+                self.unsupported("UNSTRING COUNT IN / DELIMITER IN", src)
         if not targets:
             self.fail("expected at least one target after INTO")
         pointer: ast.Name | None = None
