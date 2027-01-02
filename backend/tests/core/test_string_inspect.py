@@ -130,3 +130,25 @@ PROCEDURE DIVISION.
 """
     )
     assert stdout.strip() == "[XYXYBB]"
+
+
+def test_string_pointer_out_of_bounds_leaves_target_and_pointer_unchanged() -> None:
+    stdout = _run(
+        """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. STRPTR.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 DST PIC X(6) VALUE "ABCDEF".
+01 PTR PIC 99 VALUE 0.
+PROCEDURE DIVISION.
+    STRING "ZZ" DELIMITED BY SIZE INTO DST WITH POINTER PTR END-STRING.
+    DISPLAY DST "-" PTR.
+    MOVE 9 TO PTR.
+    STRING "ZZ" DELIMITED BY SIZE INTO DST WITH POINTER PTR END-STRING.
+    DISPLAY DST "-" PTR.
+    STOP RUN.
+"""
+    )
+    assert stdout.splitlines() == ["ABCDEF-00", "ABCDEF-09"]

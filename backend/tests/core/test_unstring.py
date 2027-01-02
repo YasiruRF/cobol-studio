@@ -91,3 +91,36 @@ PROCEDURE DIVISION.
     )
     assert not bad.ok
     assert sum(1 for d in bad.diagnostics if d.code == "CS3015") == 2
+
+
+def test_unstring_tallying_before_pointer_and_pointer_overflow() -> None:
+    stdout = _run(
+        """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. UNSTRPTR.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 SRC PIC X(10) VALUE "AA,BB".
+01 F1  PIC X(4) VALUE "KEEP".
+01 F2  PIC X(4) VALUE "SAME".
+01 PTR PIC 99 VALUE 1.
+01 CNT PIC 99 VALUE 0.
+PROCEDURE DIVISION.
+    UNSTRING SRC DELIMITED BY ","
+        INTO F1 F2
+        TALLYING IN CNT
+        WITH POINTER PTR
+    END-UNSTRING.
+    DISPLAY F1 "-" F2 "-" CNT "-" PTR.
+    MOVE 0 TO PTR.
+    UNSTRING SRC DELIMITED BY ","
+        INTO F1 F2
+        WITH POINTER PTR
+        TALLYING IN CNT
+    END-UNSTRING.
+    DISPLAY F1 "-" F2 "-" CNT "-" PTR.
+    STOP RUN.
+"""
+    )
+    assert stdout.splitlines() == ["AA  -BB  -02-11", "AA  -BB  -02-00"]
