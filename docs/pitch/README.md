@@ -20,7 +20,7 @@ Speaker notes in the deck hold the full talk track for each slide.
 
 ## Live demo script
 
-Open <https://cobol-studio-c60a.roarai.app> (or run locally: `make dev-api` + `make dev-web`).
+Open <https://cobol-studio-c563.roarai.app> (or run locally: `make dev-api` + `make dev-web`).
 
 **SAVINGS.cbl** (`samples/savings/`): month-end interest on a savings account. Senior citizens get +1.50%, minors pay no withholding tax, everyone else has 5% withheld.
 
