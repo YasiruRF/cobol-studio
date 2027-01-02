@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import threading
 from decimal import Decimal
 from pathlib import Path
 
@@ -263,3 +264,102 @@ def test_empty_stdout_is_invalid_output(stdout: bytes) -> None:
     completed = subprocess.CompletedProcess(["x"], 0, stdout, b"")
     status, outputs, detail = adapters._from_process(completed, _mapping())
     assert (status, outputs, detail) == ("invalid_output", None, "stdout is not JSON")
+
+
+def test_cobol_local_mode_scrubs_secrets_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COBC_LOCAL", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini")
+    monkeypatch.setenv("ROAR_API_KEY", "secret-roar")
+    mapping = _mapping()
+    envs: list[dict[str, str]] = []
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        env = kwargs.get("env")
+        assert isinstance(env, dict)
+        envs.append(env)
+        return subprocess.CompletedProcess(argv, 0, b"" if argv[0] == "cobc" else _zeros(mapping), b"")
+
+    spec = AdapterSpec(
+        name="LOANCALC (COBOL)",
+        kind="cobol",
+        cobol=CobolTarget(
+            program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+        ),
+    )
+    adapters._compiled.clear()
+    result = execute(spec, mapping, {"balance": "9.00", "rate": "0.125", "days_late": "0"}, runner=fake)
+    adapters._compiled.clear()
+    assert result.status == "ok"
+    assert len(envs) == 2
+    for env in envs:
+        assert "GEMINI_API_KEY" not in env
+        assert "ROAR_API_KEY" not in env
+
+
+def test_cobol_local_mode_timeout_skips_docker_kill(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COBC_LOCAL", "1")
+    calls: list[list[str]] = []
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        if argv[0] == "cobc":
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        raise subprocess.TimeoutExpired(argv, 1)
+
+    spec = AdapterSpec(
+        name="LOANCALC (COBOL)",
+        kind="cobol",
+        cobol=CobolTarget(
+            program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+        ),
+    )
+    adapters._compiled.clear()
+    result = execute(spec, _mapping(), {"balance": "9.00", "rate": "0.125", "days_late": "0"}, runner=fake)
+    adapters._compiled.clear()
+    assert result.status == "timeout"
+    assert all(argv[0] != "docker" for argv in calls)
+
+
+def test_cobol_compile_cache_is_thread_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COBC_LOCAL", "1")
+    compiles = 0
+    lock = threading.Lock()
+    entered = threading.Event()
+    release = threading.Event()
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        nonlocal compiles
+        if argv[0] == "cobc":
+            entered.set()
+            release.wait(5)
+            with lock:
+                compiles += 1
+            out = Path(argv[argv.index("-o") + 1])
+            out.write_bytes(b"")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    target = CobolTarget(
+        program="samples/loancalc/LOANCALC.cbl", input_record="LOAN-IN", output_record="LOAN-OUT"
+    )
+    adapters._compiled.clear()
+    results: list[Path] = []
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            results.append(adapters._compile(target, fake))
+        except BaseException as exc:
+            errors.append(exc)
+
+    t1 = threading.Thread(target=worker)
+    t2 = threading.Thread(target=worker)
+    t1.start()
+    assert entered.wait(5)
+    t2.start()
+    release.set()
+    t1.join(5)
+    t2.join(5)
+    adapters._compiled.clear()
+    assert not errors
+    assert compiles == 1
+    assert len(results) == 2 and results[0] == results[1]
