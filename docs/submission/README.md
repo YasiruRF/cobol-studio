@@ -107,7 +107,7 @@ Python 3.12, FastAPI, Pydantic v2, uv, pytest, ruff · Next.js 16, React 19, Tai
 
 **Code repository:** <https://github.com/YasiruRF/cobol-studio>. **TODO (team): the repository is private; make it public before submitting** (the rules require a public repository).
 
-**Live link:** <https://cobol-studio-c60a.roarai.app> (web) · API: <https://cobol-studio-api-5989.roarai.app/api/health>
+**Live link:** <https://cobol-studio-c563.roarai.app> (web) · API: <https://cobol-studio-api-5989.roarai.app/api/health>
 
 ### What works today
 
