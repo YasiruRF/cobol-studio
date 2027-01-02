@@ -15,6 +15,49 @@ def _run(source: str) -> str:
     return trace.outcome.stdout
 
 
+def test_unstring_empty_token_into_numeric_and_following_verb() -> None:
+    stdout = _run(
+        """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. UNSTR3.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 SRC PIC X(10) VALUE "12,,34".
+01 N1  PIC 9(4) VALUE 99.
+01 N2  PIC 9(4) VALUE 99.
+01 N3  PIC 9(4) VALUE 99.
+01 OUT PIC X(6) VALUE SPACES.
+PROCEDURE DIVISION.
+    IF N1 = 99
+        UNSTRING SRC DELIMITED BY "," INTO N1 N2 N3
+        STRING "OK" DELIMITED BY SIZE INTO OUT
+    END-IF.
+    DISPLAY N1 "-" N2 "-" N3 "-" OUT.
+    STOP RUN.
+"""
+    )
+    assert stdout.strip() == "0012-0000-0034-OK"
+
+
+def test_unstring_count_in_is_reported_as_unsupported() -> None:
+    source = """\
+>>SOURCE FORMAT FREE
+IDENTIFICATION DIVISION.
+PROGRAM-ID. UNSTRCNT.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+01 SRC PIC X(5) VALUE "AA,BB".
+01 A   PIC X(4).
+01 C   PIC 99.
+PROCEDURE DIVISION.
+    UNSTRING SRC DELIMITED BY "," INTO A COUNT IN C END-UNSTRING.
+    STOP RUN.
+"""
+    bad = compile_bundle(SourceBundle(main="BAD.cbl", files={"BAD.cbl": source}))
+    assert [d.code for d in bad.diagnostics] == ["CS9001"]
+
+
 def test_unstring_comma_delimited_with_tallying_and_pointer() -> None:
     stdout = _run(
         """\

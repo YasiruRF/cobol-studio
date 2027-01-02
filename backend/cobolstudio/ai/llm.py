@@ -38,10 +38,12 @@ _TRANSIENT_STATUS = {429, 500, 502, 503, 504}
 
 
 def is_transient(exc: BaseException) -> bool:
-    """True for timeouts and for errors carrying a retryable HTTP status (google-genai APIError.code)."""
+    """True for timeouts and retryable HTTP statuses (google-genai `.code` or LiteLLM `.status_code`)."""
     if isinstance(exc, TimeoutError):
         return True
     code = getattr(exc, "code", None)
+    if not isinstance(code, int):
+        code = getattr(exc, "status_code", None)
     return isinstance(code, int) and code in _TRANSIENT_STATUS
 
 

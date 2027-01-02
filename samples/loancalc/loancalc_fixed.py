@@ -9,23 +9,28 @@ from __future__ import annotations
 
 import json
 import sys
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Context, Decimal, localcontext
+
+
+def _exact_context(value: Decimal, scale: int) -> Context:
+    return Context(prec=max(64, value.adjusted() + scale + 8))
 
 
 def fit(value: Decimal, digits: int, scale: int, signed: bool, rounded: bool) -> Decimal:
     """Store value into PIC [S]9(digits-scale)V9(scale) like COBOL MOVE / COMPUTE."""
-    quantum = Decimal(10) ** -scale
-    number = value.quantize(quantum, rounding=ROUND_HALF_UP if rounded else ROUND_DOWN)
-    if not signed and number < 0:
-        number = -number
-    factor = Decimal(10) ** scale
-    scaled = int(number * factor)
-    limit = 10**digits
-    if abs(scaled) >= limit:
-        sign = -1 if scaled < 0 else 1
-        scaled = sign * (abs(scaled) % limit)
-        number = (Decimal(scaled) / factor).quantize(quantum)
-    return number
+    with localcontext(_exact_context(value, scale)):
+        quantum = Decimal(10) ** -scale
+        number = value.quantize(quantum, rounding=ROUND_HALF_UP if rounded else ROUND_DOWN)
+        if not signed and number < 0:
+            number = -number
+        factor = Decimal(10) ** scale
+        scaled = int(number * factor)
+        limit = 10**digits
+        if abs(scaled) >= limit:
+            sign = -1 if scaled < 0 else 1
+            scaled = sign * (abs(scaled) % limit)
+            number = (Decimal(scaled) / factor).quantize(quantum)
+        return number
 
 
 def money(value: Decimal) -> str:

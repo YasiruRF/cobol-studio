@@ -1,0 +1,19 @@
+{
+  "01_hello.cbl": "HELLO CONFORMANCE\n",
+  "02_arithmetic.cbl": "ADD=0022\nSUB=0017\nMUL=0015\nQ=0003 R=0002\n",
+  "03_rounded.cbl": "X=+001.01\nY=+002.01\nR=-001.01\nT=+001.00\n",
+  "04_truncation.cbl": "MOV=456\nADD=150\n",
+  "05_size_error.cbl": "OVFL\nX=42\nDIV0\nX=42\n",
+  "06_comp3.cbl": "INT=+00015.00\nNET=+00974.45\nNEG=-00974.45\n",
+  "07_comp_display.cbl": "C=+0075\nN=-0075\n",
+  "08_if_evaluate.cbl": "PASS\nG=B\n",
+  "09_level88.cbl": "OPEN\nCLOSED\n",
+  "10_perform_variants.cbl": "A\nB\nT1=0003\nT2=0006\n",
+  "11_redefines.cbl": "RES=1244\nRAW=5678\n",
+  "12_occurs.cbl": "SUM=0100\n",
+  "13_move_corr.cbl": "LKR-2500-OK\n",
+  "14_string_inspect.cbl": "EDE LOVELECE    \nCNT=03 PTR=13\n",
+  "15_unstring.cbl": "[ALICE ][BOB   ][CAROL ]\nCNT=03 PTR=21\n",
+  "16_numeric_edited.cbl": "[  1,234.50]\n[$1,234.50]\n[ 1234]\n",
+  "17_refmod_strings.cbl": "[A   ][B   ]\n[  99][12  ]\n03[ABBBAA]\n"
+}

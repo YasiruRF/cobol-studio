@@ -68,7 +68,8 @@ export function loadSamples(): Sample[] {
   if (!fs.existsSync(SAMPLES_DIR)) return [];
   return fs
     .readdirSync(SAMPLES_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
+    .filter((d) => d.isDirectory() && d.name !== "conformance")
+    .sort((a, b) => a.name.localeCompare(b.name))
     .map((d) => {
       const dir = path.join(SAMPLES_DIR, d.name);
       const names = fs.readdirSync(dir).filter((f) => SOURCE_EXT.test(f)).sort();

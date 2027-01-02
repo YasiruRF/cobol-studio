@@ -204,7 +204,7 @@ _LITERAL_PREFIXES: Final = frozenset(["X", "N", "Z", "B", "H", "NX", "BX", "NC",
 _NUMBER = re.compile(r"[+-]?(?:\d*\.\d+|\d+)(?![A-Za-z0-9_-])")
 # COBOL word: letters/digits/underscore/hyphen, never ending in a hyphen.
 _WORD = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?")
-_OP = re.compile(r"\*\*|>=|<=|[-+*/=<>():&]")
+_OP = re.compile(r"\*\*|<>|>=|<=|[-+*/=<>():&]")
 _NON_SPACE = re.compile(r"\S+")
 # Separators: blanks, plus comma / semicolon (treated as blanks).
 _SKIP = " \t,;"

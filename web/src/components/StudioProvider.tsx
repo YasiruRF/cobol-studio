@@ -82,6 +82,7 @@ function useStudioState(samples: Sample[]) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   /** First-visit welcome or guided tour (components/Onboarding.tsx); null when neither is open. */
   const [guide, setGuide] = useState<"welcome" | "tour" | null>(null);
+  const editRev = useRef(0); // bumped on every edit, so a compile only clears `dirty` for the text it sent
   const nextToastId = useRef(1);
   /** Bumped on every sample switch: a response that comes back for an older sample is dropped (#42). */
   const generation = useRef(0);
@@ -117,10 +118,14 @@ function useStudioState(samples: Sample[]) {
     setBusy(action);
     try {
       if (action === "compile") {
+        const rev = editRev.current;
         setCompileResult(fresh(gen, await api.compile({ source })));
-        setDirty(false);
+        if (editRev.current === rev) setDirty(false);
       } else if (action === "run") {
         const stdinLines = customStdin === "" ? [] : customStdin.split("\n");
+        if (origin.compile !== "live" || dirty || !compileResult.ok) {
+          await compileFor(gen);
+        }
         setTrace(fresh(gen, await api.run({ source, stdin: stdinLines })).trace);
         setRawStep(0);
       } else if (sample.edgecase) {
@@ -207,6 +212,7 @@ function useStudioState(samples: Sample[]) {
       }
       const gen = generation.current;
       try {
+        await compileFor(gen);
         const res = fresh(gen, await api.edgecaseCaseTrace({ source, mapping: sample.edgecase.mapping, inputs: testCase.inputs }));
         setTrace(res.trace);
         setOrigin((o) => ({ ...o, run: "live" }));
@@ -231,9 +237,10 @@ function useStudioState(samples: Sample[]) {
     if (!source) throw new Error("no sample selected");
     let compiled = compileResult;
     if (origin.compile !== "live" || dirty) {
+      const rev = editRev.current;
       compiled = fresh(gen, await api.compile({ source }));
       setCompileResult(compiled);
-      setDirty(false);
+      if (editRev.current === rev) setDirty(false);
       setOrigin((o) => ({ ...o, compile: "live" }));
     }
     // A failed compile is registered under the main file's stem (backend routes_core.compile_source).
@@ -276,6 +283,7 @@ function useStudioState(samples: Sample[]) {
 
   function setFileText(file: string, text: string) {
     setEdits((e) => ({ ...e, [file]: text }));
+    editRev.current += 1;
     setDirty(true);
   }
 
