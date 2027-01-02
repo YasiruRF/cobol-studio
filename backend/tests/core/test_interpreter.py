@@ -12,6 +12,7 @@ from cobolstudio.contracts.api import SourceBundle
 from cobolstudio.contracts.trace import Trace
 from cobolstudio.core.compiler import compile_bundle
 from cobolstudio.core.interpreter import run
+from cobolstudio.core.layout import MAX_STORAGE_BYTES
 
 
 def _compile(source: str):
@@ -343,3 +344,23 @@ def test_evaluate_when_not_binds_tighter_than_and_or() -> None:
         WHEN OTHER DISPLAY "AND-N"
     END-EVALUATE"""
     assert _stdout("01 A PIC 9 VALUE 1.\n01 B PIC 9 VALUE 2.", procedure) == "OR-Y\nAND-N\n"
+
+
+def test_storage_size_limit_returns_runtime_error_without_allocating() -> None:
+    program = _compile(
+        """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. BIG.
+       PROCEDURE DIVISION.
+       MAIN.
+           STOP RUN.
+"""
+    )
+    oversized = program.model_copy(update={"storage_size": MAX_STORAGE_BYTES + 1})
+
+    trace = run(oversized)
+
+    assert trace.outcome.status == "runtime_error"
+    assert trace.outcome.error is not None
+    assert trace.outcome.error.code == "CS7002"
+    assert trace.outcome.steps == 0
+    Trace.model_validate_json(trace.model_dump_json())

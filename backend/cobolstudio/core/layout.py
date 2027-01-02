@@ -31,6 +31,9 @@ Section = Literal["WORKING-STORAGE", "LINKAGE", "FILE", "LOCAL-STORAGE"]
 _ErrorFn = Callable[[str, str, SrcLoc], None]
 
 _VALID_LEVELS = frozenset([*range(1, 50), 66, 77, 88])
+MAX_OCCURS = 10_000
+MAX_OCCURRENCES = 50_000
+MAX_STORAGE_BYTES = 1_048_576
 
 
 @dataclass(frozen=True)
@@ -78,13 +81,14 @@ class _Node:
     conditions: list[DataEntry] = field(default_factory=list)
     pic: Pic | None = None
     redefines: _Node | None = None
+    occurs: int | None = None
     offset: int = 0
     length: int = 1
 
     @property
     def extent(self) -> int:
         """Bytes taken by all occurrences."""
-        return self.length * (self.entry.occurs or 1)
+        return self.length * (self.occurs or 1)
 
 
 def layout(entries: list[DataEntry]) -> LayoutResult:
@@ -96,10 +100,25 @@ def layout(entries: list[DataEntry]) -> LayoutResult:
 
     roots = _build_tree(entries, error)
     for root in roots:
+        _check_occurrences(root, 1, error)
+    for root in roots:
         _resolve_redefines(root, roots, error)
     for root in roots:
         _size(root, error)
     _place(roots)
+    total_storage = 0
+    offending_root: _Node | None = None
+    for root in roots:
+        root_end = root.offset + root.extent
+        if root_end > total_storage:
+            total_storage = root_end
+            if total_storage > MAX_STORAGE_BYTES and offending_root is None:
+                offending_root = root
+    if total_storage > MAX_STORAGE_BYTES and offending_root is not None:
+        msg = (
+            f"unsupported: working storage ({total_storage} bytes) exceeds limit of {MAX_STORAGE_BYTES} bytes"
+        )
+        error("CS9001", msg, offending_root.entry.src)
 
     items: list[DataItem] = []
     conditions: list[Condition88] = []
@@ -164,16 +183,39 @@ def _build_tree(entries: list[DataEntry], error: _ErrorFn) -> list[_Node]:
                 continue
             parent = stack[-1]
 
+        effective_occurs = entry.occurs
         if entry.occurs == 0:
             error("CS9001", "unsupported: OCCURS 0 TIMES", entry.src)
+            effective_occurs = None
+        elif entry.occurs is not None and entry.occurs > MAX_OCCURS:
+            error(
+                "CS9001",
+                f"unsupported: OCCURS {entry.occurs} exceeds limit of {MAX_OCCURS}",
+                entry.src,
+            )
+            effective_occurs = None
 
         count += 1
         usage = entry.usage or (parent.usage if parent else "DISPLAY")
-        node = _Node(entry=entry, id=f"f{count}", parent=parent, usage=usage)
+        node = _Node(entry=entry, id=f"f{count}", parent=parent, usage=usage, occurs=effective_occurs)
         (parent.children if parent else roots).append(node)
         stack.append(node)
         last = node
     return roots
+
+
+def _check_occurrences(node: _Node, parent_mult: int, error: _ErrorFn) -> None:
+    mult = parent_mult * (node.occurs or 1)
+    if mult > MAX_OCCURRENCES:
+        error(
+            "CS9001",
+            f"unsupported: total occurrences ({mult}) exceed limit of {MAX_OCCURRENCES}",
+            node.entry.src,
+        )
+        node.occurs = None
+        mult = parent_mult
+    for child in node.children:
+        _check_occurrences(child, mult, error)
 
 
 def _resolve_redefines(node: _Node, roots: list[_Node], error: _ErrorFn) -> None:
@@ -286,7 +328,7 @@ def _data_item(node: _Node) -> DataItem:
         length=node.length,
         usage=node.usage,
         pic=node.pic,
-        occurs=entry.occurs or None,
+        occurs=node.occurs,
         redefines=node.redefines.id if node.redefines else None,
         value=entry.value,
         section=entry.section,
@@ -310,7 +352,7 @@ def _record(root: _Node) -> RecordLayout:
                 length=node.length,
                 usage=node.usage,
                 pic=node.pic,
-                occurs=node.entry.occurs or None,
+                occurs=node.occurs,
                 redefines=paths.get(id(node.redefines)) if node.redefines else None,
                 is_group=bool(node.children),
                 src=node.entry.src,
