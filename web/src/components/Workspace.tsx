@@ -1,5 +1,5 @@
 "use client";
-// 2x2 panel grid with draggable dividers and one-panel maximize (header button, header double-click, Esc to restore).
+// 2x2 panel grid (one scrolling column on phones) with draggable dividers and one-panel maximize (header button, header double-click, Esc to restore).
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export type PanelId = "editor" | "simulator" | "visualiser" | "edgecase";
@@ -55,7 +55,7 @@ export function Workspace({ panels }: { panels: Record<PanelId, ReactNode> }) {
           e.preventDefault();
           setAxis(axis, split[axis] + dir * 0.02);
         }}
-        className={`group z-10 flex touch-none items-center justify-center outline-none ${
+        className={`group z-10 flex touch-none max-md:hidden items-center justify-center outline-none ${
           vertical ? "col-start-2 row-span-3 row-start-1 cursor-col-resize" : "col-span-3 col-start-1 row-start-2 cursor-row-resize"
         }`}
       >
@@ -73,7 +73,7 @@ export function Workspace({ panels }: { panels: Record<PanelId, ReactNode> }) {
   return (
     <main
       ref={gridRef}
-      className="grid min-h-0 flex-1 p-2"
+      className="grid min-h-0 flex-1 p-2 max-md:flex max-md:flex-col max-md:gap-2 max-md:overflow-y-auto"
       style={maximized ? { gridTemplate: "1fr / 1fr" } : { gridTemplateColumns: track(split.col), gridTemplateRows: track(split.row) }}
     >
       {ORDER.map((id, i) => (
@@ -81,7 +81,9 @@ export function Workspace({ panels }: { panels: Record<PanelId, ReactNode> }) {
         <div
           key={id}
           data-tour={id}
-          className={`flex min-h-0 min-w-0 flex-col ${maximized && maximized !== id ? "hidden" : ""}`}
+          className={`flex min-h-0 min-w-0 flex-col max-md:shrink-0 ${
+            maximized ? (maximized === id ? "max-md:h-full" : "hidden") : "max-md:h-[65dvh]"
+          }`}
           style={maximized ? { gridArea: "1 / 1" } : { gridColumn: i % 2 ? 3 : 1, gridRow: i < 2 ? 1 : 3 }}
         >
           <PanelSlotContext.Provider

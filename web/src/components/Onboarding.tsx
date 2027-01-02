@@ -124,6 +124,7 @@ function useTargetRect(target: string): Rect | null {
   const [rect, setRect] = useState<Rect | null>(null);
   useLayoutEffect(() => {
     const el = document.querySelector<HTMLElement>(`[data-tour="${target}"]`);
+    el?.scrollIntoView({ block: "nearest" }); // on phones the panels are one scrolling column
     const measure = () => {
       const r = el?.getBoundingClientRect();
       setRect(r ? { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 } : null);

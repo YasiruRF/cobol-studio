@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -46,6 +47,8 @@ _ENV_ALLOWED = {
     "LANG", "LC_ALL", "LC_CTYPE", "PYTHONIOENCODING", "PYTHONUTF8",
 }  # fmt: skip
 _compiled: dict[tuple[str, str], Path] = {}
+_INTEGER = re.compile(r"[+-]?[0-9]+")
+_NUMBER = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)")
 
 
 class CompileError(ValueError):
@@ -262,6 +265,27 @@ def _stdin_json(mapping: Mapping, inputs: dict[str, str | None]) -> bytes:
             rendered = json.dumps(value)
         parts.append(f"{json.dumps(mapped.json_path)}: {rendered}")
     return ("{" + ", ".join(parts) + "}").encode()
+
+
+def check_inputs(mapping: Mapping, inputs: dict[str, str | None]) -> None:
+    """Raise ValueError unless a hand-typed case has a usable value for every input field.
+
+    Without this, a typo crashes both programs and is reported as if they had failed.
+    """
+    pics = {field.path: field.pic for field in mapping.input_layout.fields}
+    for mapped in mapping.fields:
+        if mapped.direction != "in":
+            continue
+        value = inputs.get(mapped.json_path)
+        if value is None:
+            raise ValueError(f"{mapped.json_path} is missing")
+        pic = pics.get(mapped.cobol_path)
+        whole = mapped.json_type == "integer"
+        if not whole and mapped.json_type != "number" and (pic is None or pic.category != "NUMERIC"):
+            continue
+        if not (_INTEGER if whole else _NUMBER).fullmatch(value.strip()):
+            got = f"got {value[:40]!r}" if value.strip() else "it is blank"
+            raise ValueError(f"{mapped.json_path} must be a {'whole ' if whole else ''}number, but {got}")
 
 
 def _pack(layout: RecordLayout, mapping: Mapping, inputs: dict[str, str | None]) -> bytes:

@@ -39,7 +39,7 @@ from cobolstudio.contracts.edgecase import EdgecaseRun, Mapping, TestCase
 from cobolstudio.contracts.ir import CompileResult
 from cobolstudio.core.compiler import compile_bundle, record_layouts
 from cobolstudio.core.interpreter import run as interpret
-from cobolstudio.edgecase.adapters import _pack
+from cobolstudio.edgecase.adapters import _pack, check_inputs
 from cobolstudio.edgecase.generator import generate
 from cobolstudio.edgecase.runner import RunBudgetExceeded
 from cobolstudio.edgecase.runner import run as run_edgecase
@@ -224,6 +224,10 @@ def edgecase_case_trace(req: CaseTraceRequest, space: Space) -> RunResponse:
 def edgecase_custom(req: CustomEdgecaseRequest, space: Space) -> EdgecaseRun:
     """Run reference vs candidate on one user-supplied manual input case."""
     reference, candidate = runnable(req.reference), runnable(req.candidate)
+    try:
+        check_inputs(req.mapping, req.inputs)
+    except ValueError as exc:
+        raise ApiException(422, "INVALID_CASE_INPUT", str(exc)) from exc
     case = TestCase(
         id="manual-1",
         origin="manual",

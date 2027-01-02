@@ -15,7 +15,7 @@ import { loadSamples } from "@/lib/samples";
 export default function Home() {
   return (
     <StudioProvider samples={loadSamples()}>
-      <div className="flex h-screen flex-col">
+      <div className="flex h-dvh flex-col">
         <ActionBar />
         <Workspace
           panels={{

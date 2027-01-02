@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from cobolstudio.api.app import app
 from cobolstudio.api.routes_core import MAX_RUN_STEPS
-from cobolstudio.api.state import Workspace
+from cobolstudio.api.state import MissingContextError, Workspace
 from cobolstudio.contracts.api import ApiError, LayoutResponse, RunResponse
 from cobolstudio.contracts.ir import CompileResult
 
@@ -169,3 +169,22 @@ def test_run_refuses_step_limit_above_server_maximum(client):
     req = {"source": bundle("HELLO.cbl", text), "step_limit": MAX_RUN_STEPS + 1}
     res = client.post("/api/run", json=req)
     assert res.status_code == 422 and res.json()["code"] == "STEP_LIMIT_TOO_HIGH"
+
+
+def test_sessions_do_not_share_programs(client):
+    def compile_as(session: str, paragraph: str) -> None:
+        text = (
+            ">>SOURCE FORMAT FREE\nIDENTIFICATION DIVISION.\nPROGRAM-ID. SHARED.\n"
+            f"PROCEDURE DIVISION.\n{paragraph}.\n    STOP RUN.\n"
+        )
+        source = {"files": {"SHARED.cbl": text}, "main": "SHARED.cbl"}
+        res = client.post("/api/compile", json={"source": source}, headers={"X-Studio-Session": session})
+        assert res.json()["ok"], res.text
+
+    compile_as("a", "PARA-A")
+    compile_as("b", "PARA-B")
+    space = app.state.workspace
+    assert [p.name for p in space.scoped("a").context("SHARED").program.paragraphs] == ["PARA-A"]
+    assert [p.name for p in space.scoped("b").context("SHARED").program.paragraphs] == ["PARA-B"]
+    with pytest.raises(MissingContextError):
+        space.scoped("c").context("SHARED")

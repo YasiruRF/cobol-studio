@@ -16,9 +16,9 @@ export function ActionBar() {
   const { samples, sample, selectSample, busy, runAction, setGuide } = useStudio();
 
   return (
-    <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+    <header className="flex min-h-11 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 max-md:flex-wrap max-md:gap-y-2 max-md:py-2">
       <h1 className="shrink-0 whitespace-nowrap text-sm font-semibold text-fg-strong">COBOL Studio</h1>
-      <div data-tour="actions" className="flex items-center gap-3">
+      <div data-tour="actions" className="flex items-center gap-3 max-md:order-last max-md:w-full max-md:flex-wrap max-md:gap-y-2">
         <Select
           label="Sample program"
           value={sample?.id ?? ""}

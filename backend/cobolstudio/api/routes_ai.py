@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Header, Request
 
 from cobolstudio.ai.cache import ResponseCache
 from cobolstudio.ai.code_analyst import CacheMissError, CodeAnalyst
@@ -45,8 +45,11 @@ def get_model_client(config: Annotated[AiConfig, Depends(get_config)]) -> ModelC
     return RateLimitedClient(AdkModelClient(config), shared_limiter(config))
 
 
-def get_workspace(request: Request) -> Workspace:
-    return request.app.state.workspace
+def get_workspace(
+    request: Request, x_studio_session: Annotated[str, Header(max_length=64)] = ""
+) -> Workspace:
+    """The caller's own view of the workspace. Callers that send no session id share one."""
+    return request.app.state.workspace.scoped(x_studio_session)
 
 
 Config = Annotated[AiConfig, Depends(get_config)]

@@ -39,10 +39,13 @@ export class ApiCallError extends Error {
   }
 }
 
+/** One id per page load: the backend keeps each visitor's compiled programs, traces and runs apart by it. */
+const SESSION = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: body === undefined ? undefined : { "Content-Type": "application/json", "X-Studio-Session": SESSION },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
