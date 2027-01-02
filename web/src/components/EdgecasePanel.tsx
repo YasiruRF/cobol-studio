@@ -99,9 +99,19 @@ export function EdgecasePanel() {
     drillDown,
   } = useStudio();
   const { summary } = edgecaseRun;
-  const [hidden, setHidden] = useState<ReadonlySet<DiscrepancyClass>>(new Set());
+  const currentSampleId = sample?.id ?? null;
+  const [hiddenState, setHiddenState] = useState<{ sampleId: string | null; set: ReadonlySet<DiscrepancyClass> }>({
+    sampleId: currentSampleId,
+    set: new Set(),
+  });
   const [showCustom, setShowCustom] = useState(false);
-  const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
+  const [customState, setCustomState] = useState<{ sampleId: string | null; values: Record<string, string> }>({
+    sampleId: currentSampleId,
+    values: {},
+  });
+  const hidden: ReadonlySet<DiscrepancyClass> =
+    hiddenState.sampleId === currentSampleId ? hiddenState.set : new Set();
+  const customInputs = customState.sampleId === currentSampleId ? customState.values : {};
   const inputFields = sample?.edgecase?.mapping.fields.filter((f) => f.direction === "in") ?? [];
   const allDiscrepancies = edgecaseRun.results.flatMap((r) => r.discrepancies ?? []);
   const discrepancies = allDiscrepancies.filter((d) => !hidden.has(d.class));
@@ -109,10 +119,10 @@ export function EdgecasePanel() {
   const open = allDiscrepancies.find((d) => d.id === selected);
   const openCase = open && edgecaseRun.cases.find((c) => c.id === open.case_id);
   const toggleClass = (cls: DiscrepancyClass) =>
-    setHidden((h) => {
-      const next = new Set(h);
+    setHiddenState((prev) => {
+      const next = new Set(prev.sampleId === currentSampleId ? prev.set : undefined);
       if (!next.delete(cls)) next.add(cls);
-      return next;
+      return { sampleId: currentSampleId, set: next };
     });
   const explained = explanation && discrepancies.some((d) => d.id === explanation.target_id) ? explanation : null;
   const stats = [
@@ -204,7 +214,12 @@ export function EdgecasePanel() {
                 <input
                   type="text"
                   value={customInputs[f.json_path] ?? ""}
-                  onChange={(e) => setCustomInputs((prev) => ({ ...prev, [f.json_path]: e.target.value }))}
+                  onChange={(e) =>
+                    setCustomState((prev) => ({
+                      sampleId: currentSampleId,
+                      values: { ...(prev.sampleId === currentSampleId ? prev.values : {}), [f.json_path]: e.target.value },
+                    }))
+                  }
                   placeholder={f.json_type}
                   className="mt-0.5 w-full rounded border border-line bg-canvas px-1.5 py-1 font-mono text-xs text-fg outline-none focus:border-accent"
                 />
@@ -243,7 +258,11 @@ export function EdgecasePanel() {
           );
         })}
         {hidden.size > 0 && (
-          <button type="button" onClick={() => setHidden(new Set())} className="px-1 text-2xs text-accent hover:underline">
+          <button
+            type="button"
+            onClick={() => setHiddenState({ sampleId: currentSampleId, set: new Set() })}
+            className="px-1 text-2xs text-accent hover:underline"
+          >
             Show all
           </button>
         )}
