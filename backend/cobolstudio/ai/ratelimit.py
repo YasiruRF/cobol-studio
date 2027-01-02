@@ -69,12 +69,16 @@ class RateLimiter:
             self._slots.release()
             raise AiRateLimitedError("AI request rate limit reached")
 
+    def try_acquire_slot(self) -> bool:
+        """Take only a concurrency slot (used by retries that already spent an RPM token)."""
+        return self._slots.acquire(blocking=False)
+
     def release(self) -> None:
         self._slots.release()
 
 
 class RateLimitedClient:
-    """ModelClient wrapper: each generate() takes a limiter slot and one token per attempt."""
+    """ModelClient wrapper: one RPM token per generate(), concurrency slot per attempt."""
 
     def __init__(
         self,
@@ -83,24 +87,38 @@ class RateLimitedClient:
         *,
         retries: int = 2,
         backoff_s: float = 1.0,
+        max_retry_s: float = 10.0,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._inner = inner
         self._limiter = limiter
         self._retries = retries
         self._backoff_s = backoff_s
+        self._max_retry_s = max_retry_s
         self._sleep = sleep
+        self._clock = clock
 
     def generate(self, *, agent: str, instruction: str, prompt: str, tools: list[Callable[..., Any]]) -> str:
+        deadline = self._clock() + self._max_retry_s
         attempt = 0
+        last_error: AiUpstreamError | None = None
         while True:
-            self._limiter.acquire()
+            if attempt == 0:
+                self._limiter.acquire()
+            elif not self._limiter.try_acquire_slot():
+                assert last_error is not None
+                raise last_error
             try:
                 return self._inner.generate(agent=agent, instruction=instruction, prompt=prompt, tools=tools)
             except AiUpstreamError as exc:
                 if not getattr(exc, "transient", False) or attempt >= self._retries:
                     raise
-                delay = self._backoff_s * (2**attempt)
+                last_error = exc
+                remaining = deadline - self._clock()
+                if remaining <= 0:
+                    raise
+                delay = min(self._backoff_s * (2**attempt), remaining)
                 log.warning("transient AI upstream error, retrying in %.1fs", delay)
             finally:
                 self._limiter.release()

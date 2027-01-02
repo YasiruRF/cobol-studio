@@ -121,3 +121,58 @@ def test_config_reads_limits_and_ignores_bad_values():
     assert (config.requests_per_minute, config.max_concurrency) == (30, 4)
     bad = load_config({"COBOLSTUDIO_AI_RPM": "lots", "COBOLSTUDIO_AI_MAX_CONCURRENCY": "0"})
     assert (bad.requests_per_minute, bad.max_concurrency) == (AiConfig().requests_per_minute, 2)
+
+
+def test_retries_reuse_single_rpm_token():
+    clock = Clock()
+    sleeps: list[float] = []
+    inner = Scripted(AiUpstreamError("429", transient=True), AiUpstreamError("503", transient=True), "ok")
+    client = RateLimitedClient(
+        inner, RateLimiter(1, 1, clock), retries=2, backoff_s=0.5, sleep=sleeps.append, clock=clock
+    )
+    assert _call(client) == "ok"
+    assert inner.calls == 3
+    assert sleeps == [0.5, 1.0]
+
+
+def test_retry_raises_upstream_error_when_slots_busy():
+    clock = Clock()
+    limiter = RateLimiter(10, 1, clock)
+    inner = Scripted(AiUpstreamError("503", transient=True), "never")
+
+    def occupy(_delay: float) -> None:
+        assert limiter.try_acquire_slot()
+
+    client = RateLimitedClient(inner, limiter, retries=2, backoff_s=0.5, sleep=occupy, clock=clock)
+    with pytest.raises(AiUpstreamError, match="503"):
+        _call(client)
+    limiter.release()
+    assert inner.calls == 1
+
+
+def test_retry_respects_max_retry_deadline():
+    clock = Clock()
+    sleeps: list[float] = []
+
+    def advance(delay: float) -> None:
+        sleeps.append(delay)
+        clock.now += delay
+
+    inner = Scripted(
+        AiUpstreamError("503", transient=True),
+        AiUpstreamError("503", transient=True),
+        AiUpstreamError("503", transient=True),
+    )
+    client = RateLimitedClient(
+        inner,
+        RateLimiter(1, 1, clock),
+        retries=3,
+        backoff_s=1.0,
+        max_retry_s=1.5,
+        sleep=advance,
+        clock=clock,
+    )
+    with pytest.raises(AiUpstreamError, match="503"):
+        _call(client)
+    assert sleeps == [1.0, 0.5]
+    assert inner.calls == 3
