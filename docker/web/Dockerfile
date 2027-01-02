@@ -4,7 +4,7 @@
 # so it is a build argument (set it again at runtime only for documentation; it is not re-read).
 FROM node:22-slim AS build
 # Default targets the Roar AI-hosted backend (Roar passes no build args); compose overrides it.
-ARG API_URL=https://cobol-studio-5d4d.roarai.app
+ARG API_URL=https://cobol-studio-api-5989.roarai.app
 ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
