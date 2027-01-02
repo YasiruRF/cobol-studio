@@ -58,6 +58,7 @@ from cobolstudio.contracts.layout import LayoutField
 from cobolstudio.contracts.trace import FieldChange, RunOutcome, RuntimeErr, Trace, TraceEvent
 from cobolstudio.core.datamodel.codec import decode
 from cobolstudio.core.datamodel.store import store
+from cobolstudio.core.layout import MAX_OCCURRENCES, MAX_STORAGE_BYTES
 
 _TEXT = "latin-1"
 
@@ -103,6 +104,37 @@ class _RuntimeFault(Exception):
 DEFAULT_CLOCK = datetime(2026, 1, 1)
 
 
+def _exceeds_occurrences(program: Program) -> tuple[str, int] | None:
+    by_id = {field.id: field for field in program.fields}
+    for field in program.fields:
+        mult = 1
+        item: DataItem | None = field
+        while item is not None:
+            if item.occurs:
+                mult *= item.occurs
+                if mult > MAX_OCCURRENCES:
+                    return field.name, mult
+            item = by_id.get(item.parent) if item.parent else None
+    return None
+
+
+def _limit_error_trace(program: Program, message: str) -> Trace:
+    return Trace(
+        program_id=program.program_id,
+        executor="interpreter",
+        granularity="instruction",
+        initial_storage_hex="",
+        events=[],
+        outcome=RunOutcome(
+            status="runtime_error",
+            exit_code=None,
+            stdout="",
+            error=RuntimeErr(code="CS7002", message=message),
+            steps=0,
+        ),
+    )
+
+
 def run(
     program: Program,
     stdin: list[str] | None = None,
@@ -112,6 +144,18 @@ def run(
     """Execute ``program`` and return a contract-validated instruction trace."""
     if step_limit < 1:
         raise ValueError("step_limit must be at least 1")
+    if program.storage_size > MAX_STORAGE_BYTES:
+        return _limit_error_trace(
+            program,
+            f"program storage ({program.storage_size} bytes) exceeds limit of {MAX_STORAGE_BYTES} bytes",
+        )
+    overflow = _exceeds_occurrences(program)
+    if overflow is not None:
+        name, mult = overflow
+        return _limit_error_trace(
+            program,
+            f"total occurrences for {name} ({mult}) exceed limit of {MAX_OCCURRENCES}",
+        )
     machine = _Machine(program, stdin or [], step_limit, now)
     return machine.run()
 

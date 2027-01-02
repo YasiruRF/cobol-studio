@@ -11,6 +11,7 @@ from cobolstudio.contracts.api import SourceBundle
 from cobolstudio.contracts.common import Diagnostic
 from cobolstudio.contracts.ir import CompileResult
 from cobolstudio.contracts.layout import RecordLayout
+from cobolstudio.core.layout import MAX_STORAGE_BYTES
 from cobolstudio.core.lexer import tokenize
 from cobolstudio.core.lower import lower
 from cobolstudio.core.parser import parse
@@ -35,6 +36,10 @@ def compile_bundle(bundle: SourceBundle) -> CompileResult:
     source_files = list(dict.fromkeys([bundle.main, *(line.src.file for line in pre.lines)]))
     lowered = lower(checked, source_files)
     diagnostics += lowered.diagnostics
+    if lowered.program.storage_size > MAX_STORAGE_BYTES:
+        size = lowered.program.storage_size
+        msg = f"unsupported: program storage ({size} bytes) exceeds limit of {MAX_STORAGE_BYTES} bytes"
+        diagnostics.append(Diagnostic(code="CS9001", severity="error", message=msg))
     ok = not _has_error(diagnostics)
     return CompileResult(ok=ok, program=lowered.program if ok else None, diagnostics=diagnostics)
 

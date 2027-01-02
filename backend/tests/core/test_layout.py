@@ -8,7 +8,15 @@ import pytest
 
 from cobolstudio.contracts.common import Diagnostic, Pic, PicCategory, SrcLoc, Usage
 from cobolstudio.contracts.ir import Literal_, StrLit
-from cobolstudio.core.layout import DataEntry, LayoutResult, Section, layout
+from cobolstudio.core.layout import (
+    MAX_OCCURRENCES,
+    MAX_OCCURS,
+    MAX_STORAGE_BYTES,
+    DataEntry,
+    LayoutResult,
+    Section,
+    layout,
+)
 from cobolstudio.core.pic import parse_pic
 
 SRC = SrcLoc(file="P.cbl", line=1)
@@ -323,3 +331,28 @@ def test_huge_pic_repeat_is_rejected_before_expansion(raw: str) -> None:
 
 def test_pic_at_the_length_cap_is_accepted() -> None:
     assert parse_pic("X(65535)") == Pic(raw="X(65535)", category="ALPHANUMERIC", digits=65535)
+
+
+def test_huge_occurs_is_rejected_without_blowing_up_layout() -> None:
+    result = layout([_e(1, "TBL"), _e(5, "ITEM", "X(1000)", occurs=10_000_000)])
+    assert not result.ok
+    assert any(d.code == "CS9001" and str(MAX_OCCURS) in d.message for d in result.diagnostics)
+    assert all(item.occurs is None for item in result.items)
+
+
+def test_nested_occurs_exceeding_total_occurrences_is_rejected() -> None:
+    result = layout(
+        [
+            _e(1, "MATRIX"),
+            _e(5, "ROW", occurs=500),
+            _e(10, "COL", "X", occurs=500),
+        ]
+    )
+    assert not result.ok
+    assert any(d.code == "CS9001" and str(MAX_OCCURRENCES) in d.message for d in result.diagnostics)
+
+
+def test_total_working_storage_exceeding_limit_is_rejected() -> None:
+    result = layout([_e(1, "BIG", "X(60000)", occurs=20)])
+    assert not result.ok
+    assert any(d.code == "CS9001" and str(MAX_STORAGE_BYTES) in d.message for d in result.diagnostics)
