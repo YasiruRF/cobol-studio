@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -47,6 +48,7 @@ _ENV_ALLOWED = {
     "LANG", "LC_ALL", "LC_CTYPE", "PYTHONIOENCODING", "PYTHONUTF8",
 }  # fmt: skip
 _compiled: dict[tuple[str, str], Path] = {}
+_compile_lock = threading.Lock()
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _NUMBER = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)")
 
@@ -106,15 +108,16 @@ def _run_cobol(
             raise ValueError("cobol paths must stay inside the project")
     payload = _pack(mapping.input_layout, mapping, inputs) + b"\n"
     bin_dir = _compile(spec.cobol, runner)
-    name = _container_name()
     if _local():
         argv = [str(bin_dir / "prog")]
+        completed = _spawn(runner, argv, payload, spec, env=_clean_env())
     else:
+        name = _container_name()
         argv = [
             "docker", "run", "--rm", "-i", "--name", name, *_SANDBOX,
             "-v", f"{bin_dir}:/out:ro", _image(), "/out/prog",
         ]  # fmt: skip
-    completed = _killing_on_timeout(runner, name, lambda: _spawn(runner, argv, payload, spec))
+        completed = _killing_on_timeout(runner, name, lambda: _spawn(runner, argv, payload, spec))
     if completed.returncode != 0:
         return "crash", None, _text(completed.stderr)
     stdout = completed.stdout or b""
@@ -166,36 +169,47 @@ def _compile(target: CobolTarget, runner: Runner) -> Path:
     """Compile once per (program, source hash); return the dir holding `prog`."""
     source = _REPO / target.program
     key = (target.program, hashlib.sha256(source.read_bytes()).hexdigest())
-    cached = _compiled.get(key)
-    if cached is not None and (cached / "prog").exists():
-        return cached
-    out = Path(tempfile.mkdtemp(prefix="cobolstudio-cobc-"))
-    name = _container_name()
-    if _local():
-        includes = [arg for folder in target.copybook_dirs for arg in ("-I", str(_REPO / folder))]
-        argv = ["cobc", "-x", "-free", *includes, "-o", str(out / "prog"), str(source)]
-    else:
-        includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
-        user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
-        argv = [
-            "docker", "run", "--rm", "--name", name, *_SANDBOX, *user,
-            "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
-            "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
-        ]  # fmt: skip
-    try:
-        completed = _killing_on_timeout(
-            runner,
-            name,
-            lambda: runner(argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False),
-        )
-        if completed.returncode != 0:
-            raise CompileError(f"cobc failed: {_text(completed.stderr)}")
-    except BaseException:
-        shutil.rmtree(out, ignore_errors=True)  # #31: don't leak failed build dirs
-        raise
-    _compiled[key] = out
-    atexit.register(shutil.rmtree, out, ignore_errors=True)
-    return out
+    with _compile_lock:
+        cached = _compiled.get(key)
+        if cached is not None and (cached / "prog").exists():
+            return cached
+        out = Path(tempfile.mkdtemp(prefix="cobolstudio-cobc-"))
+        try:
+            if _local():
+                includes = [arg for folder in target.copybook_dirs for arg in ("-I", str(_REPO / folder))]
+                argv = ["cobc", "-x", "-free", *includes, "-o", str(out / "prog"), str(source)]
+                completed = runner(
+                    argv,
+                    input=b"",
+                    capture_output=True,
+                    timeout=_COMPILE_TIMEOUT_S,
+                    env=_clean_env(),
+                    shell=False,
+                )
+            else:
+                name = _container_name()
+                includes = [arg for folder in target.copybook_dirs for arg in ("-I", f"/work/{folder}")]
+                user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+                argv = [
+                    "docker", "run", "--rm", "--name", name, *_SANDBOX, *user,
+                    "-v", f"{_REPO}:/work:ro", "-v", f"{out}:/out", "-w", "/work", _image(),
+                    "cobc", "-x", "-free", *includes, "-o", "/out/prog", f"/work/{target.program}",
+                ]  # fmt: skip
+                completed = _killing_on_timeout(
+                    runner,
+                    name,
+                    lambda: runner(
+                        argv, input=b"", capture_output=True, timeout=_COMPILE_TIMEOUT_S, shell=False
+                    ),
+                )
+            if completed.returncode != 0:
+                raise CompileError(f"cobc failed: {_text(completed.stderr)}")
+        except BaseException:
+            shutil.rmtree(out, ignore_errors=True)  # #31: don't leak failed build dirs
+            raise
+        _compiled[key] = out
+        atexit.register(shutil.rmtree, out, ignore_errors=True)
+        return out
 
 
 def _spawn(
